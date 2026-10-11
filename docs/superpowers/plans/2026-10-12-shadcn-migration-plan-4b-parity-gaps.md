@@ -825,7 +825,7 @@ git commit -m "docs: correct the StarRating comment; PrimeVue also clears on a r
 
 ### Task 6: Phase gate
 
-Runs after every task Task 1 appended.
+Runs last: after Tasks 2 to 5 and after every task Task 1 appended (numbered 7 onward).
 
 - [ ] **Step 1: Re-audit the fixed gaps**
 
