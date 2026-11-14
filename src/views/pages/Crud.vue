@@ -51,22 +51,27 @@
         return 'destructive';
     }
 
+    // The original's Column min-widths, on the header and body cells as PrimeVue puts a Column style, so a narrow
+    // viewport scrolls the table sideways instead of squeezing it.
+    const minWidth = (width: string) => ({ class: width, headerClass: width });
+
     const helper = createColumns<Row>();
     const columns = helper.columns([
-        helper.accessor('code', { header: 'Code' }),
-        helper.accessor('name', { header: 'Name' }),
+        helper.accessor('code', { header: 'Code', meta: minWidth('min-w-48') }),
+        helper.accessor('name', { header: 'Name', meta: minWidth('min-w-64') }),
         helper.display({
             id: 'image',
             header: 'Image',
             cell: ({ row }) => h('img', { src: `https://primefaces.org/cdn/primevue/images/product/${row.original.image}`, alt: row.original.image, class: 'rounded', style: 'width: 64px' })
         }),
-        helper.accessor('price', { header: 'Price', cell: (ctx) => formatCurrency(ctx.getValue()) }),
-        helper.accessor('category', { header: 'Category' }),
-        helper.accessor('rating', { header: 'Reviews', cell: (ctx) => h(StarRating, { modelValue: ctx.getValue(), readonly: true }) }),
-        helper.accessor('inventoryStatus', { header: 'Status', cell: (ctx) => h(Badge, { variant: statusVariant(ctx.getValue()) }, () => ctx.getValue()) }),
+        helper.accessor('price', { header: 'Price', cell: (ctx) => formatCurrency(ctx.getValue()), meta: minWidth('min-w-32') }),
+        helper.accessor('category', { header: 'Category', meta: minWidth('min-w-40') }),
+        helper.accessor('rating', { header: 'Reviews', cell: (ctx) => h(StarRating, { modelValue: ctx.getValue(), readonly: true }), meta: minWidth('min-w-48') }),
+        helper.accessor('inventoryStatus', { header: 'Status', cell: (ctx) => h(Badge, { variant: statusVariant(ctx.getValue()) }, () => ctx.getValue()), meta: minWidth('min-w-48') }),
         helper.display({
             id: 'actions',
             header: '',
+            meta: minWidth('min-w-48'),
             cell: ({ row }) =>
                 h('div', { class: 'flex gap-2' }, [
                     h(Button, { variant: 'outline', size: 'icon', class: 'rounded-full', 'aria-label': 'Edit', onClick: () => editProduct(row.original) }, () => h(IconPencil, { class: 'size-4' })),
@@ -177,6 +182,7 @@
                 :data="products"
                 row-key="id"
                 selectable
+                selection-column-class="w-12"
                 paginator
                 :page-size="10"
                 :page-size-options="[5, 10, 25]"

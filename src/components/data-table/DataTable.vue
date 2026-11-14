@@ -28,6 +28,8 @@
             pageSizeOptions?: number[];
             reportTemplate?: string;
             selectable?: boolean;
+            /** Classes on the checkbox column's header and body cells, PrimeVue's style or class on its selection Column. */
+            selectionColumnClass?: string;
             subRowsKey?: keyof TData & string;
             loading?: boolean;
             showGridlines?: boolean;
@@ -51,6 +53,7 @@
             pageSizeOptions: undefined,
             reportTemplate: undefined,
             selectable: false,
+            selectionColumnClass: undefined,
             subRowsKey: undefined,
             loading: false,
             showGridlines: false,
@@ -102,7 +105,8 @@
             const meta = column.meta as DataTableColumnMeta | undefined;
             return meta?.filter && !column.filterFn ? { ...column, filterFn: 'matchMode' as const } : column;
         });
-        return [...(props.selectable ? [selectionColumn] : []), ...(props.expandable ? [expanderColumn] : []), ...withFilters];
+        const select = props.selectionColumnClass ? { ...selectionColumn, meta: { class: props.selectionColumnClass, headerClass: props.selectionColumnClass } } : selectionColumn;
+        return [...(props.selectable ? [select] : []), ...(props.expandable ? [expanderColumn] : []), ...withFilters];
     });
 
     // Pinning state is derived from column meta, not user-driven, so it is a computed rather than a ref.
