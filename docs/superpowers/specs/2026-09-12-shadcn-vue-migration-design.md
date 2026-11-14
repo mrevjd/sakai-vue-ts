@@ -452,3 +452,13 @@ Recorded from the user after the Plan 4 parity audits. Each overrides the sectio
    - Open point 2's "recognisably distinct but not pixel-identical": components reproduce the PrimeVue preset's
      design (Aura by default, and Lara and Nora when picked) in sizes, padding, radius, colours, focus rings and
      states, from the token values of `@primeuix/themes` 2.0.3, the version `main` used.
+3. 2026-11-14, on the ten parity rows that would undo something deliberate:
+   - CSV export (gap B57): match the original's filename (`download.csv`), quoting of every cell and line endings,
+     but keep the leading apostrophe on cells starting with `=`, `+`, `-` or `@` as a formula-injection guard.
+   - Theme on reload (S7): keep re-applying the saved preset, primary and surface; the original's reset is not copied.
+   - Not equals with a typed-then-cleared value (B9): copy PrimeVue, where the table empties.
+   - Icons (L113): PrimeIcons glyph shapes everywhere, as local icon components exported from
+     `src/components/icons.ts`, brand marks included.
+   - The six content changes this spec made for a shadcn template stay: the Button page label "shadcn-vue" (B90),
+     the "Tree with Filter" card (B123), the Blocks hero "Blocks" and its shadcn-vue link (B133, B134), the sidebar's
+     "All Blocks" link to shadcn-vue (S5), and the footer linking this repository (S6).
