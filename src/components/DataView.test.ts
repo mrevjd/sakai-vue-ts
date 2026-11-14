@@ -37,7 +37,7 @@ describe('DataView', () => {
     it('paginates and moves pages through the paginator', async () => {
         const wrapper = mount(DataView<Item>, { props: { value: items, paginator: true, rows: 2 }, slots });
         expect(wrapper.findAll('[data-testid=list] li')).toHaveLength(2);
-        expect(wrapper.get('[data-testid=data-table-report]').text()).toBe('Showing 1 to 2 of 3 entries');
+        expect(wrapper.findAll('[data-testid=list] li').map((li) => li.text())).toEqual(['Bamboo Watch', 'Black Watch']);
         await wrapper.get('[aria-label="Next page"]').trigger('click');
         expect(wrapper.findAll('[data-testid=list] li').map((li) => li.text())).toEqual(['Blue Band']);
     });
@@ -47,13 +47,19 @@ describe('DataView', () => {
         await wrapper.get('[aria-label="Next page"]').trigger('click');
         await wrapper.setProps({ rows: 10 });
         expect(wrapper.findAll('[data-testid=list] li').map((li) => li.text())).toEqual(['Bamboo Watch', 'Black Watch', 'Blue Band']);
-        expect(wrapper.get('[data-testid=data-table-report]').text()).toBe('Showing 1 to 3 of 3 entries');
+        expect(wrapper.findAll('[data-testid=list] li')).toHaveLength(3);
     });
 
     it('falls back to the default page size when rows is zero', () => {
         const wrapper = mount(DataView<Item>, { props: { value: items, paginator: true, rows: 0 }, slots });
-        expect(wrapper.get('[data-testid=data-table-report]').text()).toBe('Showing 1 to 3 of 3 entries');
         expect(wrapper.findAll('[data-testid=list] li')).toHaveLength(3);
+        expect(wrapper.findAll('[data-testid=list] li')).toHaveLength(3);
+    });
+
+    it('shows no page report and no rows-per-page select unless asked, as PrimeVue does', () => {
+        const wrapper = mount(DataView<Item>, { props: { value: items, paginator: true, rows: 2 }, slots });
+        expect(wrapper.find('[data-testid=data-table-report]').exists()).toBe(false);
+        expect(wrapper.find('[aria-label="Rows per page"]').exists()).toBe(false);
     });
 
     it('renders the empty slot with no items', () => {

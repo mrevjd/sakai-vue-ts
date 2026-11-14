@@ -29,7 +29,7 @@ const products: Product[] = [
 type Exposed = { visibleRows: () => Product[]; selectedRows: () => Product[]; clearFilters: () => void };
 
 function make(extra: Record<string, unknown> = {}, slots: Record<string, string> = {}, options: { attachTo?: Element } = {}) {
-    return mount(DataTable<Product>, { props: { columns, data: products, rowKey: 'id', paginator: true, pageSize: 2, ...extra }, slots, ...options });
+    return mount(DataTable<Product>, { props: { columns, data: products, rowKey: 'id', paginator: true, pageSize: 2, reportTemplate: 'Showing {first} to {last} of {totalRecords} entries', ...extra }, slots, ...options });
 }
 
 function report(wrapper: ReturnType<typeof make>): string {
@@ -46,6 +46,21 @@ describe('DataTable', () => {
         await wrapper.get('[aria-label="Last page"]').trigger('click');
         expect(report(wrapper)).toBe('Showing 5 to 5 of 5 entries');
         expect(wrapper.findAll('tbody tr')).toHaveLength(1);
+    });
+
+    it('shows page links only by default, as PrimeVue does', () => {
+        const wrapper = mount(DataTable<Product>, { props: { columns, data: products, rowKey: 'id', paginator: true, pageSize: 2 } });
+        expect(wrapper.find('[data-testid=data-table-report]').exists()).toBe(false);
+        expect(wrapper.find('[aria-label="Rows per page"]').exists()).toBe(false);
+        expect(wrapper.find('[aria-label="Page 1"]').exists()).toBe(true);
+    });
+
+    it('adds the report and the rows-per-page select when configured, after the page links', () => {
+        const wrapper = make({ pageSizeOptions: [2, 5] });
+        const bar = wrapper.get('[data-slot=paginator]');
+        const order = Array.from(bar.element.children).map((child) => child.getAttribute('aria-label') ?? child.getAttribute('data-testid') ?? child.querySelector('[aria-label]')?.getAttribute('aria-label'));
+        expect(order.indexOf('Last page')).toBeLessThan(order.indexOf('data-table-report'));
+        expect(order.indexOf('data-table-report')).toBeLessThan(order.indexOf('Rows per page'));
     });
 
     it('sorts when a sortable header is clicked', async () => {

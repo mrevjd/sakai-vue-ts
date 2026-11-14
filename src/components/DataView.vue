@@ -14,7 +14,7 @@
             rowsPerPageOptions?: number[];
             class?: string;
         }>(),
-        { layout: 'list', sortField: undefined, sortOrder: 1, paginator: false, rows: 10, rowsPerPageOptions: () => [5, 10, 25], class: undefined }
+        { layout: 'list', sortField: undefined, sortOrder: 1, paginator: false, rows: 10, rowsPerPageOptions: undefined, class: undefined }
     );
 
     // A paginator cannot page by zero, and the Paginator select already guards the same way.
