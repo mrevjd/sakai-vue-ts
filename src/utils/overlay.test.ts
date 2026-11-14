@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { absolutePosition, createZIndex, pointerPosition } from './overlay';
+import { absolutePosition, blockBodyScroll, createZIndex, pointerPosition, unblockBodyScroll } from './overlay';
 
 function box(element: HTMLElement, rect: { top: number; left: number; width: number; height: number }): void {
     Object.defineProperty(element, 'offsetWidth', { configurable: true, value: rect.width });
@@ -83,5 +83,28 @@ describe('pointerPosition (PrimeVue ContextMenu position)', () => {
         pointerPosition(wide, 1000, 700);
         expect(wide.style.left).toBe('0px');
         expect(wide.style.top).toBe('0px');
+    });
+});
+
+describe('blockBodyScroll', () => {
+    afterEach(() => {
+        document.body.removeAttribute('style');
+    });
+
+    it('hides the page overflow until the last of several blocks is released, then restores the earlier value', () => {
+        document.body.style.overflow = 'scroll';
+        blockBodyScroll();
+        blockBodyScroll();
+        expect(document.body.style.overflow).toBe('hidden');
+        unblockBodyScroll();
+        expect(document.body.style.overflow).toBe('hidden');
+        unblockBodyScroll();
+        expect(document.body.style.overflow).toBe('scroll');
+        // An unblock with nothing blocked changes nothing and does not unbalance the count.
+        unblockBodyScroll();
+        blockBodyScroll();
+        expect(document.body.style.overflow).toBe('hidden');
+        unblockBodyScroll();
+        expect(document.body.style.overflow).toBe('scroll');
     });
 });

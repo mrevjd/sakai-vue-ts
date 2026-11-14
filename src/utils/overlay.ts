@@ -106,3 +106,31 @@ export const ZIndex = createZIndex();
 
 // PrimeVue's default `$primevue.config.zIndex.menu`.
 export const MENU_Z_INDEX = 1000;
+
+// primevue/utils blockBodyScroll and unblockBodyScroll: the page stops scrolling and the body is padded by the
+// scrollbar's width so the content does not shift. PrimeVue keeps no count, so closing one of two blocking
+// overlays unblocked the page under the other; this counts them.
+let scrollBlocks = 0;
+let savedBodyStyle: { overflow: string; paddingRight: string } | null = null;
+
+export function blockBodyScroll(): void {
+    scrollBlocks += 1;
+    if (scrollBlocks > 1) return;
+    const body = document.body;
+    savedBodyStyle = { overflow: body.style.overflow, paddingRight: body.style.paddingRight };
+    const scrollbarWidth = window.innerWidth - document.documentElement.offsetWidth;
+    body.style.setProperty('--p-scrollbar-width', `${scrollbarWidth}px`);
+    body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+}
+
+export function unblockBodyScroll(): void {
+    if (scrollBlocks === 0) return;
+    scrollBlocks -= 1;
+    if (scrollBlocks > 0) return;
+    const body = document.body;
+    body.style.removeProperty('--p-scrollbar-width');
+    body.style.overflow = savedBodyStyle?.overflow ?? '';
+    body.style.paddingRight = savedBodyStyle?.paddingRight ?? '';
+    savedBodyStyle = null;
+}

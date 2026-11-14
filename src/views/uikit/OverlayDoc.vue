@@ -2,8 +2,8 @@
     import { unrefElement } from '@vueuse/core';
     import { h, onMounted, ref, useTemplateRef } from 'vue';
     import { createColumns, DataTable } from '@/components/data-table';
+    import Dialog from '@/components/Dialog.vue';
     import { Button } from '@/components/ui/button';
-    import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
     import { Input } from '@/components/ui/input';
     import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
     import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -55,6 +55,10 @@
         ProductService.getProductsSmall().then((data) => (products.value = data as Row[]));
     });
 
+    function open(): void {
+        display.value = true;
+    }
+
     function close(): void {
         display.value = false;
     }
@@ -65,15 +69,6 @@
 
     function closeConfirmation(): void {
         displayConfirmation.value = false;
-    }
-
-    // Reka focuses the first tabbable element and ignores the autofocus attribute, so the PrimeVue
-    // original's focus on Yes is restored by hand.
-    function focusAccept(event: Event): void {
-        const accept = (event.target as HTMLElement).querySelector<HTMLElement>('[data-autofocus]');
-        if (!accept) return;
-        event.preventDefault();
-        accept.focus();
     }
 
     function onProductSelect(row: Row): void {
@@ -102,25 +97,17 @@
         <div class="md:w-1/2">
             <div class="card">
                 <div class="font-semibold text-xl mb-4">Dialog</div>
-                <Dialog v-model:open="display">
-                    <DialogTrigger as-child>
-                        <Button>Show</Button>
-                    </DialogTrigger>
-                    <DialogContent class="sm:max-w-[30rem]">
-                        <DialogHeader>
-                            <DialogTitle>Dialog</DialogTitle>
-                            <DialogDescription class="sr-only">An example dialog holding a paragraph of placeholder text.</DialogDescription>
-                        </DialogHeader>
-                        <p class="leading-normal m-0">
-                            Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo
-                            consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est
-                            laborum.
-                        </p>
-                        <DialogFooter>
-                            <Button @click="close">Save</Button>
-                        </DialogFooter>
-                    </DialogContent>
+                <!-- max-w-none lets the original's width and breakpoint apply over the dialog's default maximum width. -->
+                <Dialog v-model:visible="display" header="Dialog" :breakpoints="{ '960px': '75vw' }" :style="{ width: '30vw' }" class="max-w-none sm:max-w-none" :modal="true">
+                    <p class="leading-normal m-0">
+                        Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo
+                        consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+                    </p>
+                    <template #footer>
+                        <Button @click="close">Save</Button>
+                    </template>
                 </Dialog>
+                <Button @click="open">Show</Button>
             </div>
 
             <div class="card">
@@ -237,20 +224,15 @@
             <div class="card">
                 <div class="font-semibold text-xl mb-4">ConfirmDialog</div>
                 <Button variant="destructive" @click="openConfirmation"><IconTrash />Delete</Button>
-                <Dialog v-model:open="displayConfirmation">
-                    <DialogContent class="sm:max-w-[22rem]" @open-auto-focus="focusAccept">
-                        <DialogHeader>
-                            <DialogTitle>Confirmation</DialogTitle>
-                        </DialogHeader>
-                        <div class="flex items-center justify-center gap-4">
-                            <IconExclamationTriangle class="size-8 shrink-0" />
-                            <DialogDescription class="text-foreground">Are you sure you want to proceed?</DialogDescription>
-                        </div>
-                        <DialogFooter>
-                            <Button variant="ghost" class="text-secondary-foreground" @click="closeConfirmation"><IconTimes />No</Button>
-                            <Button variant="outline" class="border-destructive text-destructive" data-autofocus @click="closeConfirmation"><IconCheck />Yes</Button>
-                        </DialogFooter>
-                    </DialogContent>
+                <Dialog v-model:visible="displayConfirmation" header="Confirmation" :style="{ width: '350px' }" class="max-w-none sm:max-w-none" :modal="true">
+                    <div class="flex items-center justify-center">
+                        <IconExclamationTriangle class="mr-4 size-8 shrink-0" />
+                        <span>Are you sure you want to proceed?</span>
+                    </div>
+                    <template #footer>
+                        <Button variant="ghost" class="text-secondary-foreground" @click="closeConfirmation"><IconTimes />No</Button>
+                        <Button variant="outline" class="border-destructive text-destructive" autofocus @click="closeConfirmation"><IconCheck />Yes</Button>
+                    </template>
                 </Dialog>
             </div>
         </div>
