@@ -36,6 +36,47 @@ function report(wrapper: ReturnType<typeof make>): string {
     return wrapper.get('[data-testid=data-table-report]').text();
 }
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The menu's match-mode and operator controls are Select comboboxes, found by their aria-label.
+function comboboxes(label: string | RegExp): HTMLElement[] {
+    return Array.from(document.body.querySelectorAll<HTMLElement>('[role=combobox]')).filter((box) => {
+        const name = box.getAttribute('aria-label') ?? '';
+        return typeof label === 'string' ? name === label : label.test(name);
+    });
+}
+
+function openOptions(): HTMLElement[] {
+    return Array.from(document.body.querySelectorAll<HTMLElement>('[role=listbox] [role=option]'));
+}
+
+function keydown(target: Element, key: string): void {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+}
+
+// Opens the Select from the keyboard, as its trigger does on Enter, and returns the option labels it offers.
+async function openSelect(box: HTMLElement): Promise<string[]> {
+    box.focus();
+    keydown(box, 'Enter');
+    await settle();
+    return openOptions().map((option) => option.textContent!.trim());
+}
+
+async function closeSelect(): Promise<void> {
+    keydown(openOptions()[0]!, 'Escape');
+    await settle();
+}
+
+// Picks an option the way a keyboard user does: Enter on the trigger, then Enter on the option.
+async function pick(box: HTMLElement, label: string): Promise<void> {
+    await openSelect(box);
+    const option = openOptions().find((candidate) => candidate.textContent!.trim() === label);
+    expect(option, `no option ${label}`).toBeTruthy();
+    keydown(option!, 'Enter');
+    await settle();
+    await nextTick();
+}
+
 describe('DataTable', () => {
     it('paginates and reports the visible range', async () => {
         const wrapper = make();
@@ -277,10 +318,13 @@ describe('DataTable', () => {
     it('changes the match mode from the menu select', async () => {
         const wrapper = make({ paginator: false }, {}, { attachTo: document.body });
         await wrapper.get('[aria-label="Filter Price"]').trigger('click');
-        const select = document.body.querySelector<HTMLSelectElement>('[data-slot=data-table-filter-mode]')!;
-        expect(Array.from(select.options).map((o) => o.value)).toEqual(['gt', 'lt']);
-        select.value = 'lt';
-        select.dispatchEvent(new Event('change'));
+        expect(document.body.querySelector('select')).toBeNull();
+        const [mode] = comboboxes('Match mode for rule 1');
+        expect(mode!.textContent).toContain('Greater than');
+        expect(await openSelect(mode!)).toEqual(['Greater than', 'Less than']);
+        await closeSelect();
+        await pick(mode!, 'Less than');
+        expect(mode!.textContent).toContain('Less than');
         const input = document.body.querySelector<HTMLInputElement>('[data-slot=data-table-filter-value]')!;
         input.value = '4';
         input.dispatchEvent(new Event('input'));
@@ -298,8 +342,10 @@ describe('DataTable', () => {
         const emptyModes = helper.columns([helper.accessor('name', { header: 'Name', meta: { filter: { type: 'text', matchModes: [] } } })]);
         const wrapper = mount(DataTable<Product>, { props: { columns: emptyModes, data: products, rowKey: 'id' }, attachTo: document.body });
         await wrapper.get('[aria-label="Filter Name"]').trigger('click');
-        const select = document.body.querySelector<HTMLSelectElement>('[data-slot=data-table-filter-mode]')!;
-        expect(select.value).toBe('startsWith');
+        const [mode] = comboboxes('Match mode for rule 1');
+        expect(mode!.textContent).toContain('Starts with');
+        expect(await openSelect(mode!)).toEqual(['Starts with', 'Contains', 'Not contains', 'Ends with', 'Equals', 'Not equals']);
+        await closeSelect();
         const input = document.body.querySelector<HTMLInputElement>('[data-slot=data-table-filter-value]')!;
         input.value = 'a';
         input.dispatchEvent(new Event('input'));
@@ -940,10 +986,10 @@ describe('DataTable', () => {
         it('applies two rules under Match Any and restores both when reopened', async () => {
             const wrapper = mountRules();
             await wrapper.get('[aria-label="Filter Name"]').trigger('click');
-            const operator = q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!;
-            expect(Array.from(operator.options).map((o) => o.text)).toEqual(['Match All', 'Match Any']);
-            operator.value = 'or';
-            operator.dispatchEvent(new Event('change'));
+            const [operator] = comboboxes('Match operator');
+            expect(await openSelect(operator!)).toEqual(['Match All', 'Match Any']);
+            await closeSelect();
+            await pick(operator!, 'Match Any');
             q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
             await nextTick();
             const inputs = q<HTMLInputElement>('[data-slot=data-table-filter-value]');
@@ -958,7 +1004,7 @@ describe('DataTable', () => {
                     .sort()
             ).toEqual(['apple', 'cherry']);
             await wrapper.get('[aria-label="Filter Name"]').trigger('click');
-            expect(q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!.value).toBe('or');
+            expect(comboboxes('Match operator')[0]!.textContent).toContain('Match Any');
             expect(q<HTMLInputElement>('[data-slot=data-table-filter-value]').map((i) => i.value)).toEqual(['ap', 'ch']);
             wrapper.unmount();
         });
@@ -967,9 +1013,7 @@ describe('DataTable', () => {
         it('ignores an untouched second rule under Match Any', async () => {
             const wrapper = mountRules();
             await wrapper.get('[aria-label="Filter Name"]').trigger('click');
-            const operator = q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!;
-            operator.value = 'or';
-            operator.dispatchEvent(new Event('change'));
+            await pick(comboboxes('Match operator')[0]!, 'Match Any');
             q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
             await nextTick();
             await type(q<HTMLInputElement>('[data-slot=data-table-filter-value]')[0]!, 'ap');
@@ -982,16 +1026,14 @@ describe('DataTable', () => {
         it('resets to one blank rule with the default operator on Clear', async () => {
             const wrapper = mountRules();
             await wrapper.get('[aria-label="Filter Name"]').trigger('click');
-            const operator = q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!;
-            operator.value = 'or';
-            operator.dispatchEvent(new Event('change'));
+            await pick(comboboxes('Match operator')[0]!, 'Match Any');
             q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
             await nextTick();
             q<HTMLButtonElement>('[data-slot=data-table-filter-clear]')[0]!.click();
             await nextTick();
             await wrapper.get('[aria-label="Filter Name"]').trigger('click');
             expect(q('[data-slot=data-table-filter-rule]')).toHaveLength(1);
-            expect(q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!.value).toBe('and');
+            expect(comboboxes('Match operator')[0]!.textContent).toContain('Match All');
             wrapper.unmount();
         });
 
@@ -1001,7 +1043,7 @@ describe('DataTable', () => {
             await wrapper.get('[aria-label="Filter Name"]').trigger('click');
             q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
             await nextTick();
-            expect(q<HTMLSelectElement>('[data-slot=data-table-filter-mode]').map((s) => s.value)).toEqual(['equals', 'equals']);
+            expect(comboboxes(/^Match mode for rule/).map((box) => box.textContent!.trim())).toEqual(['Equals', 'Equals']);
             wrapper.unmount();
         });
     });

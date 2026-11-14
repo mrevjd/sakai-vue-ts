@@ -4,6 +4,7 @@
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
     import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+    import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { IconFilter, IconPlus, IconTrash } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import type { DataTableFeatures } from './features';
@@ -106,21 +107,21 @@
             </Button>
         </PopoverTrigger>
         <PopoverContent align="start" class="flex w-64 flex-col gap-3" data-slot="data-table-filter-menu">
-            <select v-if="multiRule" v-model="draftOperator" aria-label="Match operator" class="h-8 rounded-lg border border-input bg-background px-2 text-sm" data-slot="data-table-filter-operator">
-                <option value="and">Match All</option>
-                <option value="or">Match Any</option>
-            </select>
+            <!-- PrimeVue's operator and match-mode pickers are its Select, so these use the Select used elsewhere. -->
+            <Select v-if="multiRule" :model-value="draftOperator" @update:model-value="draftOperator = $event as FilterOperator">
+                <SelectTrigger class="w-full" aria-label="Match operator"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="and">Match All</SelectItem>
+                    <SelectItem value="or">Match Any</SelectItem>
+                </SelectContent>
+            </Select>
             <div v-for="(rule, index) in draftRules" :key="index" :class="cn('flex flex-col gap-2', multiRule && 'border-b border-border pb-3')" data-slot="data-table-filter-rule">
-                <select
-                    v-if="showModes"
-                    :value="rule.matchMode"
-                    :aria-label="`Match mode for rule ${index + 1}`"
-                    class="h-8 rounded-lg border border-input bg-background px-2 text-sm"
-                    data-slot="data-table-filter-mode"
-                    @change="setMatchMode(index, ($event.target as HTMLSelectElement).value as MatchMode)"
-                >
-                    <option v-for="mode in modes" :key="mode" :value="mode">{{ MATCH_MODE_LABELS[mode] }}</option>
-                </select>
+                <Select v-if="showModes" :model-value="rule.matchMode" @update:model-value="setMatchMode(index, $event as MatchMode)">
+                    <SelectTrigger class="w-full" :aria-label="`Match mode for rule ${index + 1}`"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem v-for="mode in modes" :key="mode" :value="mode">{{ MATCH_MODE_LABELS[mode] }}</SelectItem>
+                    </SelectContent>
+                </Select>
                 <slot :index="index" :value="rule.value" :set-value="(value: unknown) => setValue(index, value)" :match-mode="rule.matchMode" :set-match-mode="(mode: MatchMode) => setMatchMode(index, mode)" :apply="apply" :clear="clear">
                     <Input
                         v-if="props.filter.type === 'text' || props.filter.type === 'numeric'"
