@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import { ref, watch } from 'vue';
+    import { nextTick, ref, watch } from 'vue';
     import { Input } from '@/components/ui/input';
     import { backspaceEdit, createNumberInputFormat, deleteEdit, insertEdit, renderEdit, type EditOperation, type ParsedNumber } from '@/utils/numberInput';
 
@@ -11,9 +11,16 @@
     // InputNumber passes its locale prop, undefined by default, so the runtime's default locale groups the digits.
     const numberFormat = createNumberInputFormat();
     const text = ref(numberFormat.format(props.page));
+    // JumpToPageInput's d_page, InputNumber's model value: it follows the page and takes a committed value that
+    // differs from it. aria-valuenow is bound to it, and InputNumber also writes the attribute directly on every edit
+    // and commit, so between commits it shows the value being typed.
+    const committed = ref<number | null>(props.page);
     watch(
         () => props.page,
-        (page) => (text.value = numberFormat.format(page))
+        (page) => {
+            text.value = numberFormat.format(page);
+            committed.value = page;
+        }
     );
 
     function write(input: HTMLInputElement, value: string, caret?: number): void {
@@ -24,13 +31,17 @@
 
     function change(value: ParsedNumber): void {
         const page = typeof value === 'number' ? value : null;
-        if (page !== props.page) emit('pageChange', page === null ? -1 : page - 1);
+        if (page === props.page) return;
+        committed.value = page;
+        emit('pageChange', page === null ? -1 : page - 1);
     }
 
     function edit(input: HTMLInputElement, valueStr: string | null, inserted: string, operation: EditOperation): void {
         if (valueStr === null) return;
         const result = renderEdit(numberFormat, input.value, input.selectionStart ?? 0, input.selectionEnd ?? 0, valueStr, inserted, operation);
         write(input, result.text, result.caret);
+        // String(null) is the "null" InputNumber's setAttribute writes for an empty box.
+        input.setAttribute('aria-valuenow', String(result.value));
     }
 
     // InputNumber's blur and Enter: write the parsed value back formatted, then commit it (a lone minus is null).
@@ -38,6 +49,7 @@
         const parsed = numberFormat.parse(input.value);
         const value = parsed === '-' ? null : parsed;
         write(input, numberFormat.format(value));
+        input.setAttribute('aria-valuenow', String(value));
         change(value);
     }
 
@@ -95,8 +107,8 @@
     }
 
     // InputNumber's keypress filter: every key but Enter is kept from the browser, and only a digit (by Number(),
-    // which also passes a space) or a minus sign is inserted. The decimal sign it would also take is refused here,
-    // because a fractional page would set a fractional row offset.
+    // which also passes a space) or a minus sign is inserted. A typed decimal sign is dropped as InputNumber drops it:
+    // its insert() takes one only when the text already has a decimal or maxFractionDigits is set, and neither holds.
     function onKeypress(event: KeyboardEvent): void {
         const input = event.target as HTMLInputElement;
         if (event.code !== 'Enter') event.preventDefault();
@@ -109,8 +121,9 @@
         }
     }
 
-    // InputNumber's paste: the browser's paste is replaced by inserting the parsed number, if the text is one. A
-    // fractional number is refused for the same reason as the decimal sign.
+    // InputNumber's paste: the browser's paste is replaced by inserting the parsed number, if the text is one. This
+    // is the one place the port departs from it: InputNumber would insert a pasted 2.5 and the jump would set a
+    // fractional row offset, so a fractional number is refused.
     function onPaste(event: ClipboardEvent): void {
         const input = event.target as HTMLInputElement;
         event.preventDefault();
@@ -124,11 +137,30 @@
     }
 
     function onInput(event: Event): void {
-        if (specialChar) write(event.target as HTMLInputElement, lastValue);
+        if (specialChar) {
+            const input = event.target as HTMLInputElement;
+            const restored = lastValue;
+            // The vendored Input's own v-model takes the cut text on this same event and re-renders with it, so the
+            // restore waits for that render; written sooner, it would be overwritten.
+            void nextTick(() => write(input, restored));
+        }
         specialChar = false;
     }
 </script>
 
 <template>
-    <Input v-model="text" class="w-16" inputmode="numeric" aria-label="Jump to page input" :disabled="props.disabled" @keydown="onKeydown" @keypress="onKeypress" @paste="onPaste" @input="onInput" @blur="commit($event.target as HTMLInputElement)" />
+    <Input
+        v-model="text"
+        class="w-16"
+        role="spinbutton"
+        inputmode="numeric"
+        aria-label="Jump to page input"
+        :aria-valuenow="committed ?? undefined"
+        :disabled="props.disabled"
+        @keydown="onKeydown"
+        @keypress="onKeypress"
+        @paste="onPaste"
+        @input="onInput"
+        @blur="commit($event.target as HTMLInputElement)"
+    />
 </template>

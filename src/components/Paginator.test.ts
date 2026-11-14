@@ -174,6 +174,48 @@ describe('Paginator', () => {
                 expect(input.selectionStart).toBe(0);
                 wrapper.unmount();
             });
+
+            it('is a spinbutton whose aria-valuenow follows edits, commits and the page, as InputNumber keeps it', async () => {
+                const wrapper = mount(Paginator, { props: { pageCount: 10, total: 20, page: 0, pageSize: 2, template: 'JumpToPageInput' }, attachTo: document.body });
+                const spin = wrapper.get<HTMLInputElement>('[role=spinbutton][aria-label="Jump to page input"]');
+                // InputNumber binds aria-valuemin and aria-valuemax to min and max, which JumpToPageInput leaves unset.
+                expect(spin.attributes('aria-valuemin')).toBeUndefined();
+                expect(spin.attributes('aria-valuemax')).toBeUndefined();
+                expect(spin.attributes('aria-valuenow')).toBe('1');
+                const input = spin.element;
+                input.focus();
+                input.setSelectionRange(1, 1);
+                press(input, 'keypress', '2');
+                // updateInput writes the parsed value on every edit, before anything is committed.
+                expect(spin.attributes('aria-valuenow')).toBe('12');
+                input.setSelectionRange(0, input.value.length);
+                press(input, 'keydown', 'Backspace');
+                // setAttribute with the null an empty box parses to, as InputNumber does.
+                expect(spin.attributes('aria-valuenow')).toBe('null');
+                await spin.trigger('blur');
+                // The committed null becomes the model value, and Vue drops an attribute bound to null.
+                expect(spin.attributes('aria-valuenow')).toBeUndefined();
+                press(input, 'keypress', '3');
+                press(input, 'keydown', 'Enter');
+                await nextTick();
+                expect(spin.attributes('aria-valuenow')).toBe('3');
+                await wrapper.setProps({ page: 4 });
+                expect(spin.attributes('aria-valuenow')).toBe('5');
+                wrapper.unmount();
+            });
+
+            it('undoes an edit made with a modifier key held, as InputNumber restores the text on the next input', async () => {
+                const wrapper = make(1233);
+                const spin = wrapper.get<HTMLInputElement>('[role=spinbutton][aria-label="Jump to page input"]');
+                await spin.trigger('keydown', { key: 'x', ctrlKey: true });
+                // The browser's own cut lands, and the input event that follows puts the text back.
+                await spin.setValue('');
+                expect(spin.element.value).toBe(grouped(1234));
+                // Only that one input is undone; a later one without a modifier stands until blur.
+                await spin.setValue('56');
+                expect(spin.element.value).toBe('56');
+                wrapper.unmount();
+            });
         });
 
         it('disables the rows-per-page select when there are no records', () => {
