@@ -1,40 +1,153 @@
 <script setup lang="ts">
-    import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+    import { ref, shallowRef, useId } from 'vue';
     import { IconAngleDown, IconAngleRight } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
+    import PanelMenuList from './PanelMenuList.vue';
     import { isVisible, runCommand, type MenuModelItem } from './model';
+    import type { PanelHeaderFocusEvent } from './processed';
 
+    // PrimeVue 4.5.5's PanelMenu (panelmenu/index.mjs): an accordion by default, where opening one root panel closes
+    // the open one, and `multiple` lets several stay open. Each enabled header is a tab stop with ArrowUp, ArrowDown,
+    // Home and End between headers; ArrowDown on an open header enters its tree (PanelMenuList).
     defineOptions({ name: 'PanelMenu' });
-    const props = withDefaults(defineProps<{ model: MenuModelItem[]; nested?: boolean; class?: string }>(), { nested: false, class: undefined });
+    const props = withDefaults(defineProps<{ model: MenuModelItem[]; multiple?: boolean; class?: string }>(), { multiple: false, class: undefined });
+
+    const menuId = useId();
+    const root = ref<HTMLElement | null>(null);
+    // shallowRef keeps the model's own objects, so the identity checks below compare like with like.
+    const activeItem = shallowRef<MenuModelItem | null>(null);
+    const activeItems = shallowRef<MenuModelItem[]>([]);
+
+    const panelId = (index: number) => `${menuId}_${index}`;
+    const headerId = (index: number) => `${panelId(index)}_header`;
+    const contentId = (index: number) => `${panelId(index)}_content`;
+    const isItemActive = (item: MenuModelItem) => (props.multiple ? activeItems.value.includes(item) : activeItem.value === item);
+
+    function changeActiveItem(item: MenuModelItem): void {
+        if (item.disabled) return;
+        activeItem.value = activeItem.value === item ? null : item;
+        if (props.multiple) activeItems.value = activeItems.value.includes(item) ? activeItems.value.filter((i) => i !== item) : [...activeItems.value, item];
+    }
+
+    function onHeaderClick(event: MouseEvent, item: MenuModelItem): void {
+        if (item.disabled) {
+            event.preventDefault();
+            return;
+        }
+        runCommand(item, event);
+        changeActiveItem(item);
+        (event.currentTarget as HTMLElement).focus();
+    }
+
+    const PANEL = '[data-slot=panel-menu-panel]';
+    const headerOf = (panel: Element | null | undefined) => panel?.querySelector<HTMLElement>(':scope > [data-slot=panel-menu-header]') ?? null;
+    const isDisabledHeader = (header: HTMLElement) => header.dataset.disabled === 'true';
+    const treeAfter = (header: HTMLElement | null) => (header?.dataset.active === 'true' ? (header.nextElementSibling?.querySelector<HTMLElement>('[role=tree]') ?? null) : null);
+
+    function findNextHeader(panel: Element | null | undefined, selfCheck = false): HTMLElement | null {
+        const header = headerOf(selfCheck ? panel : panel?.nextElementSibling);
+        return header && isDisabledHeader(header) ? findNextHeader(header.parentElement) : header;
+    }
+
+    function findPrevHeader(panel: Element | null | undefined, selfCheck = false): HTMLElement | null {
+        const header = headerOf(selfCheck ? panel : panel?.previousElementSibling);
+        return header && isDisabledHeader(header) ? findPrevHeader(header.parentElement) : header;
+    }
+
+    const findFirstHeader = () => findNextHeader(root.value?.firstElementChild, true);
+    const findLastHeader = () => findPrevHeader(root.value?.lastElementChild, true);
+
+    // From a header or from a tree that ran off an end: the panel's own header, the next one or the previous one,
+    // wrapping to the first or last.
+    function updateFocusedHeader(from: HTMLElement, focusOnNext?: boolean, selfCheck?: boolean): void {
+        const panel = from.closest(PANEL);
+        const header = selfCheck ? headerOf(panel) : focusOnNext ? findNextHeader(panel) : findPrevHeader(panel);
+        (header ?? (focusOnNext ? findFirstHeader() : findLastHeader()))?.focus();
+    }
+
+    function onTreeHeaderFocus(event: PanelHeaderFocusEvent): void {
+        updateFocusedHeader(event.tree, event.focusOnNext, event.selfCheck);
+    }
+
+    function onHeaderKeyDown(event: KeyboardEvent): void {
+        const header = event.currentTarget as HTMLElement;
+        switch (event.code) {
+            case 'ArrowDown': {
+                const tree = treeAfter(header);
+                if (tree) tree.focus();
+                else updateFocusedHeader(header, true);
+                event.preventDefault();
+                break;
+            }
+            case 'ArrowUp': {
+                const tree = treeAfter(findPrevHeader(header.closest(PANEL)) ?? findLastHeader());
+                if (tree) tree.focus();
+                else updateFocusedHeader(header, false);
+                event.preventDefault();
+                break;
+            }
+            case 'Home':
+                findFirstHeader()?.focus();
+                event.preventDefault();
+                break;
+            case 'End':
+                findLastHeader()?.focus();
+                event.preventDefault();
+                break;
+            case 'Enter':
+            case 'NumpadEnter':
+            case 'Space':
+                // Default prevented first, so a button's own Enter or Space activation does not click a second time.
+                event.preventDefault();
+                header.click();
+                break;
+        }
+    }
+
+    const headerClass = 'flex w-full items-center gap-2 rounded-lg px-4 py-3 text-left text-sm font-semibold hover:bg-muted focus-visible:outline-none disabled:opacity-50';
 </script>
 
 <template>
-    <div :class="cn('flex flex-col', props.nested ? 'gap-0.5 pl-4' : 'gap-2', props.class)" data-slot="panel-menu">
-        <template v-for="(item, index) in props.model.filter(isVisible)" :key="index">
-            <Collapsible v-if="item.items" v-slot="{ open }" :class="cn(!props.nested && 'rounded-lg border border-border bg-card')">
+    <div :id="menuId" ref="root" :class="cn('flex flex-col gap-2', props.class)" data-slot="panel-menu">
+        <template v-for="(item, index) in props.model" :key="panelId(index)">
+            <div v-if="isVisible(item)" class="rounded-lg border border-border bg-card" data-slot="panel-menu-panel">
                 <!-- A group header is the toggle, as in PrimeVue: its to/url are ignored and its command runs once per click. -->
-                <CollapsibleTrigger
-                    :class="cn('flex w-full items-center justify-between gap-2 text-left text-sm hover:bg-muted focus-visible:outline-none', props.nested ? 'rounded-md px-3 py-2' : 'rounded-lg px-4 py-3 font-semibold')"
-                    :data-slot="props.nested ? 'panel-menu-item' : 'panel-menu-header'"
+                <button
+                    v-if="item.items"
+                    :id="headerId(index)"
+                    type="button"
+                    :aria-expanded="isItemActive(item)"
+                    :aria-controls="contentId(index)"
+                    :aria-disabled="item.disabled || undefined"
                     :disabled="item.disabled"
-                    @click="runCommand(item, $event)"
+                    :data-active="isItemActive(item)"
+                    :data-disabled="!!item.disabled"
+                    :class="cn(headerClass, 'justify-between')"
+                    data-slot="panel-menu-header"
+                    @click="onHeaderClick($event, item)"
+                    @keydown="onHeaderKeyDown"
                 >
                     <MenuItemContent :item="item" label-only />
-                    <IconAngleDown v-if="open" class="size-4 shrink-0" />
+                    <IconAngleDown v-if="isItemActive(item)" class="size-4 shrink-0" />
                     <IconAngleRight v-else class="size-4 shrink-0" />
-                </CollapsibleTrigger>
-                <CollapsibleContent :class="cn(!props.nested && 'border-t border-border p-1')">
-                    <PanelMenu :model="item.items" nested />
-                </CollapsibleContent>
-            </Collapsible>
-            <MenuItemContent
-                v-else
-                :item="item"
-                :class="cn('rounded-md px-3 py-2 text-sm hover:bg-muted focus-visible:outline-none', !props.nested && 'rounded-lg border border-border bg-card px-4 py-3 font-semibold')"
-                :data-slot="props.nested ? 'panel-menu-item' : 'panel-menu-header'"
-                @click="runCommand(item, $event)"
-            />
+                </button>
+                <MenuItemContent
+                    v-else
+                    :id="headerId(index)"
+                    :item="item"
+                    :data-active="isItemActive(item)"
+                    :data-disabled="!!item.disabled"
+                    :class="headerClass"
+                    data-slot="panel-menu-header"
+                    @click="onHeaderClick($event, item)"
+                    @keydown="onHeaderKeyDown"
+                />
+                <!-- v-show, as in PrimeVue, so a closed panel keeps the groups open inside it. -->
+                <div v-if="item.items" v-show="isItemActive(item)" :id="contentId(index)" role="region" :aria-labelledby="headerId(index)" class="border-t border-border p-1" data-slot="panel-menu-content">
+                    <PanelMenuList :panel-id="panelId(index)" :items="item.items" @header-focus="onTreeHeaderFocus" />
+                </div>
+            </div>
         </template>
     </div>
 </template>

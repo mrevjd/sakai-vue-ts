@@ -1,30 +1,49 @@
-import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import PanelMenu from './PanelMenu.vue';
+import type { MenuModelItem } from './model';
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
 
 const model = [
     { label: 'Customers', items: [{ label: 'New', items: [{ label: 'Customer' }] }, { label: 'Edit' }] },
     { label: 'Orders', items: [{ label: 'View' }] }
 ];
 
+// Panel contents stay mounted and are hidden with v-show, as PrimeVue's are, so "shown" means visible here.
+function shownItems(wrapper: VueWrapper): string[] {
+    return wrapper
+        .findAll('[data-slot=panel-menu-item]')
+        .filter((i) => i.isVisible())
+        .map((i) => i.text());
+}
+
+function header(wrapper: VueWrapper, label: string): DOMWrapper<HTMLElement> {
+    const found = wrapper.findAll<HTMLElement>('[data-slot=panel-menu-header]').find((h) => h.text() === label);
+    if (!found) throw new Error(`no header ${label}`);
+    return found;
+}
+
 describe('PanelMenu', () => {
     it('renders root headers collapsed and expands on click, nested levels included', async () => {
-        const wrapper = mount(PanelMenu, { props: { model } });
+        const wrapper = mount(PanelMenu, { props: { model }, attachTo: document.body });
         expect(wrapper.findAll('[data-slot=panel-menu-header]').map((h) => h.text())).toEqual(['Customers', 'Orders']);
-        expect(wrapper.find('[data-slot=panel-menu-item]').exists()).toBe(false);
+        expect(shownItems(wrapper)).toEqual([]);
         await wrapper.findAll('[data-slot=panel-menu-header]')[0]!.trigger('click');
-        expect(wrapper.findAll('[data-slot=panel-menu-item]').map((i) => i.text())).toEqual(['New', 'Edit']);
+        expect(shownItems(wrapper)).toEqual(['New', 'Edit']);
         await wrapper.findAll('[data-slot=panel-menu-item]')[0]!.trigger('click');
-        expect(wrapper.findAll('[data-slot=panel-menu-item]').map((i) => i.text())).toEqual(['New', 'Customer', 'Edit']);
+        expect(shownItems(wrapper)).toEqual(['New', 'Customer', 'Edit']);
     });
 
     it('collapses again on a second click', async () => {
-        const wrapper = mount(PanelMenu, { props: { model } });
-        const header = wrapper.findAll('[data-slot=panel-menu-header]')[1]!;
-        await header.trigger('click');
-        expect(wrapper.findAll('[data-slot=panel-menu-item]')).toHaveLength(1);
-        await header.trigger('click');
-        expect(wrapper.findAll('[data-slot=panel-menu-item]')).toHaveLength(0);
+        const wrapper = mount(PanelMenu, { props: { model }, attachTo: document.body });
+        const orders = wrapper.findAll('[data-slot=panel-menu-header]')[1]!;
+        await orders.trigger('click');
+        expect(shownItems(wrapper)).toHaveLength(1);
+        await orders.trigger('click');
+        expect(shownItems(wrapper)).toHaveLength(0);
     });
 
     it('renders a url leaf as one anchor that runs its command once', async () => {
@@ -35,5 +54,161 @@ describe('PanelMenu', () => {
         await wrapper.get('a[href]').trigger('click');
         expect(command).toHaveBeenCalledTimes(1);
         expect(command).toHaveBeenCalledWith(expect.objectContaining({ item: leaf }));
+    });
+
+    describe('accordion (B32)', () => {
+        it('opening one root panel closes the one that was open', async () => {
+            const wrapper = mount(PanelMenu, { props: { model }, attachTo: document.body });
+            await header(wrapper, 'Customers').trigger('click');
+            await header(wrapper, 'Orders').trigger('click');
+            expect(header(wrapper, 'Customers').attributes('aria-expanded')).toBe('false');
+            expect(header(wrapper, 'Orders').attributes('aria-expanded')).toBe('true');
+            expect(shownItems(wrapper)).toEqual(['View']);
+        });
+
+        it('keeps several root panels open with multiple', async () => {
+            const wrapper = mount(PanelMenu, { props: { model, multiple: true }, attachTo: document.body });
+            await header(wrapper, 'Customers').trigger('click');
+            await header(wrapper, 'Orders').trigger('click');
+            expect(shownItems(wrapper)).toEqual(['New', 'Edit', 'View']);
+        });
+
+        it('keeps one group open per nested level and remembers it while its panel is closed', async () => {
+            const nested: MenuModelItem[] = [
+                {
+                    label: 'Customers',
+                    items: [
+                        { label: 'New', items: [{ label: 'Customer' }] },
+                        { label: 'Archive', items: [{ label: 'Old' }] }
+                    ]
+                },
+                { label: 'Orders', items: [{ label: 'View' }] }
+            ];
+            const wrapper = mount(PanelMenu, { props: { model: nested }, attachTo: document.body });
+            const item = (label: string) => wrapper.findAll('[data-slot=panel-menu-item]').find((i) => i.text() === label)!;
+            await header(wrapper, 'Customers').trigger('click');
+            await item('New').trigger('click');
+            await item('Archive').trigger('click');
+            expect(shownItems(wrapper)).toEqual(['New', 'Archive', 'Old']);
+            await header(wrapper, 'Orders').trigger('click');
+            await header(wrapper, 'Customers').trigger('click');
+            expect(shownItems(wrapper)).toEqual(['New', 'Archive', 'Old']);
+        });
+    });
+
+    describe('keyboard (B31)', () => {
+        const keyed: MenuModelItem[] = [
+            { label: 'Customers', items: [{ label: 'New', items: [{ label: 'Customer' }, { label: 'Duplicate' }] }, { label: 'Edit', disabled: true }, { label: 'Export' }] },
+            { label: 'Locked', disabled: true, items: [{ label: 'Hidden' }] },
+            { label: 'Orders', items: [{ label: 'View' }, { label: 'Search' }] },
+            { label: 'Profile', items: [{ label: 'Settings' }] }
+        ];
+
+        function setup(items: MenuModelItem[] = keyed) {
+            const wrapper = mount(PanelMenu, { props: { model: items }, attachTo: document.body });
+            const focusedLabel = () => (document.activeElement as HTMLElement | null)?.textContent?.trim();
+            // The tree's active descendant is a treeitem, named by its own label rather than its subtree's text.
+            const activeItem = () => {
+                const tree = document.activeElement;
+                const id = tree?.getAttribute('aria-activedescendant');
+                return id ? document.getElementById(id)?.getAttribute('aria-label') : undefined;
+            };
+            const press = async (code: string, key = code) => {
+                document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
+                await wrapper.vm.$nextTick();
+            };
+            return { wrapper, focusedLabel, activeItem, press };
+        }
+
+        it('moves between headers with ArrowDown, ArrowUp, Home and End, skipping disabled ones and wrapping', async () => {
+            const { wrapper, focusedLabel, press } = setup();
+            header(wrapper, 'Customers').element.focus();
+            await press('ArrowDown');
+            expect(focusedLabel()).toBe('Orders');
+            await press('End');
+            expect(focusedLabel()).toBe('Profile');
+            await press('ArrowDown');
+            expect(focusedLabel()).toBe('Customers');
+            await press('ArrowUp');
+            expect(focusedLabel()).toBe('Profile');
+            await press('Home');
+            expect(focusedLabel()).toBe('Customers');
+        });
+
+        it('toggles a header with Enter and Space', async () => {
+            const { wrapper, press } = setup();
+            header(wrapper, 'Orders').element.focus();
+            await press('Enter');
+            expect(header(wrapper, 'Orders').attributes('aria-expanded')).toBe('true');
+            await press('Space', ' ');
+            expect(header(wrapper, 'Orders').attributes('aria-expanded')).toBe('false');
+        });
+
+        it('enters an expanded panel with ArrowDown and walks its tree through aria-activedescendant', async () => {
+            const { wrapper, activeItem, press } = setup();
+            await header(wrapper, 'Customers').trigger('click');
+            await press('ArrowDown');
+            const tree = wrapper.get('[role=tree]');
+            expect(document.activeElement).toBe(tree.element);
+            expect(tree.attributes('tabindex')).toBe('-1');
+            expect(activeItem()).toBe('New');
+            await press('ArrowDown');
+            expect(activeItem()).toBe('Export');
+            await press('ArrowUp');
+            expect(activeItem()).toBe('New');
+            await press('ArrowRight');
+            expect(shownItems(wrapper)).toEqual(['New', 'Customer', 'Duplicate', 'Edit', 'Export']);
+            expect(activeItem()).toBe('New');
+            await press('ArrowRight');
+            expect(activeItem()).toBe('Customer');
+            await press('End');
+            expect(activeItem()).toBe('Export');
+            await press('Home');
+            expect(activeItem()).toBe('New');
+            await press('ArrowDown');
+            await press('ArrowLeft');
+            expect(activeItem()).toBe('New');
+            await press('ArrowLeft');
+            expect(shownItems(wrapper)).toEqual(['New', 'Edit', 'Export']);
+        });
+
+        it('leaves the tree for the next header past its last item and for its own header before its first', async () => {
+            const { wrapper, focusedLabel, activeItem, press } = setup();
+            await header(wrapper, 'Customers').trigger('click');
+            await press('ArrowDown');
+            await press('End');
+            await press('ArrowDown');
+            expect(focusedLabel()).toBe('Orders');
+            await press('ArrowUp');
+            expect(document.activeElement?.getAttribute('role')).toBe('tree');
+            expect(activeItem()).toBe('Export');
+            await press('Home');
+            await press('ArrowUp');
+            expect(focusedLabel()).toBe('Customers');
+        });
+
+        it('runs a leaf with Enter and finds items by typed characters', async () => {
+            const command = vi.fn();
+            const items: MenuModelItem[] = [{ label: 'Orders', items: [{ label: 'View' }, { label: 'Search', command }, { label: 'Sort' }] }];
+            const { wrapper, activeItem, press } = setup(items);
+            await header(wrapper, 'Orders').trigger('click');
+            await press('ArrowDown');
+            await press('KeyS', 's');
+            expect(activeItem()).toBe('Search');
+            await press('Enter');
+            expect(command).toHaveBeenCalledTimes(1);
+            await press('KeyO', 'o');
+            expect(activeItem()).toBe('Sort');
+        });
+
+        it('drops the active descendant on blur', async () => {
+            const { wrapper, press } = setup();
+            await header(wrapper, 'Customers').trigger('click');
+            await press('ArrowDown');
+            const tree = wrapper.get('[role=tree]');
+            (tree.element as HTMLElement).blur();
+            await wrapper.vm.$nextTick();
+            expect(tree.attributes('aria-activedescendant')).toBeUndefined();
+        });
     });
 });

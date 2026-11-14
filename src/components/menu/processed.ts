@@ -20,6 +20,13 @@ export interface ProcessedMenuItemEvent {
     isFocus?: boolean;
 }
 
+// A PanelMenu tree asking the panel headers to take focus: the next header, the previous one, or its own (`selfCheck`).
+export interface PanelHeaderFocusEvent {
+    tree: HTMLElement;
+    focusOnNext?: boolean;
+    selfCheck?: boolean;
+}
+
 export function createProcessedItems(items: MenuModelItem[] | undefined, level = 0, parent: ProcessedMenuItem | null = null, parentKey = ''): ProcessedMenuItem[] {
     return (items ?? []).map((item, index) => {
         const key = (parentKey !== '' ? `${parentKey}_` : '') + index;
