@@ -1,25 +1,51 @@
 <script setup lang="ts">
-    import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
-    import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+    import { onBeforeUnmount, onMounted, ref, shallowRef, useSlots, watch } from 'vue';
+    import { useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { cn } from '@/lib/utils';
-    import MenuItemContent from './MenuItemContent.vue';
-    import { isVisible, runCommand, type MenuModelItem } from './model';
+    import { absolutePosition, getOuterWidth, MENU_Z_INDEX, ZIndex } from '@/utils/overlay';
+    import MenuListItem from './MenuListItem.vue';
+    import { isVisible, type MenuModelItem } from './model';
+    import { activationTarget, type MenuItemEvent } from './slotProps';
+    import { useMenuId } from './useMenuId';
 
-    // Inline: a plain list. Popup: a DropdownMenu around the `trigger` slot, which replaces PrimeVue's
-    // `menu.toggle(event)` call on a ref; the trigger button moves inside this component's slot.
-    const props = withDefaults(defineProps<{ model: MenuModelItem[]; popup?: boolean; class?: string }>(), { popup: false, class: undefined });
+    // PrimeVue 4.5.5's Menu (menu/index.mjs), props, events, slots and keyboard model ported as is. Inline, the list
+    // is the one tab stop and points at the focused item through aria-activedescendant. With `popup` it is an overlay
+    // opened by `toggle(event)` on a ref, under `event.currentTarget` (or an explicit target), closed by an item
+    // click, an outside click, Escape, Tab, Alt+ArrowUp, a scroll of the anchor's scrollable ancestors or a resize.
+    defineOptions({ inheritAttrs: false });
+    const props = withDefaults(
+        defineProps<{
+            model: MenuModelItem[];
+            popup?: boolean;
+            appendTo?: string | HTMLElement;
+            autoZIndex?: boolean;
+            baseZIndex?: number;
+            tabindex?: number;
+            ariaLabel?: string;
+            ariaLabelledby?: string;
+            class?: string;
+        }>(),
+        { popup: false, appendTo: 'body', autoZIndex: true, baseZIndex: 0, tabindex: 0, ariaLabel: undefined, ariaLabelledby: undefined, class: undefined }
+    );
+    const emit = defineEmits<{ show: []; hide: []; focus: [event: FocusEvent]; blur: [event: FocusEvent] }>();
+    const slots = useSlots();
 
-    // The inline list follows PrimeVue 4.5.5's Menu (menu/index.mjs): the list is the one tab stop and points at the
-    // focused item through aria-activedescendant, and the items stay out of the tab order. The popup keeps Reka's
-    // DropdownMenu keyboard handling.
-    const listId = useId();
+    const menuId = useMenuId();
+    const container = ref<HTMLElement | null>(null);
     const list = ref<HTMLUListElement | null>(null);
+    const overlayVisible = ref(false);
+    const target = shallowRef<HTMLElement | null>(null);
     const focused = ref(false);
     // PrimeVue keeps the focused item's element id here, -1 for none.
     const focusedOptionIndex = ref<string | -1>(-1);
 
-    const itemId = (...indexes: number[]) => [listId, ...indexes].join('_');
-    const enabledItems = () => Array.from(list.value?.querySelectorAll<HTMLElement>('[role=menuitem][data-disabled=false]') ?? []);
+    const itemId = (...indexes: number[]) => [menuId.value, ...indexes].join('_');
+    const enabledItems = () => Array.from(container.value?.querySelectorAll<HTMLElement>('[role=menuitem][data-disabled=false]') ?? []);
+
+    // @primeuix/utils focus: a no-op when the element already has focus.
+    function focusElement(element: HTMLElement | null | undefined): void {
+        if (element && document.activeElement !== element) element.focus();
+    }
 
     function changeFocusedOptionIndex(index: number): void {
         const links = enabledItems();
@@ -34,26 +60,53 @@
         return matched > -1 ? matched + offset : 0;
     }
 
-    // MenuItemContent is the menuitem element itself, so Enter and Space on the list click it and one click
-    // handler covers mouse and keyboard.
-    function onItemClick(event: Event, item: MenuModelItem, id: string): void {
+    function show(event: Event, explicitTarget?: HTMLElement): void {
+        overlayVisible.value = true;
+        target.value = explicitTarget ?? (event.currentTarget as HTMLElement | null);
+    }
+
+    function hide(): void {
+        overlayVisible.value = false;
+        target.value = null;
+    }
+
+    function toggle(event: Event, explicitTarget?: HTMLElement): void {
+        if (overlayVisible.value) hide();
+        else show(event, explicitTarget);
+    }
+
+    defineExpose({ toggle, show, hide });
+
+    // PrimeVue's Menu calls the command with the Menuitem's event, so it carries the item's element id too.
+    function onItemClick(event: MenuItemEvent): void {
+        const { item } = event;
         if (item.disabled) return;
-        runCommand(item, event);
-        if (focusedOptionIndex.value !== id) focusedOptionIndex.value = id;
+        item.command?.(event);
+        if (overlayVisible.value) hide();
+        if (!props.popup && focusedOptionIndex.value !== event.id) focusedOptionIndex.value = event.id;
     }
 
-    function onItemMouseMove(id: string): void {
-        if (focused.value) focusedOptionIndex.value = id;
+    function onItemMouseMove(event: MenuItemEvent): void {
+        if (focused.value) focusedOptionIndex.value = event.id;
     }
 
-    function onListFocus(): void {
+    function onListFocus(event: FocusEvent): void {
         focused.value = true;
-        changeFocusedOptionIndex(0);
+        if (!props.popup) changeFocusedOptionIndex(0);
+        emit('focus', event);
     }
 
-    function onListBlur(): void {
+    function onListBlur(event: FocusEvent): void {
         focused.value = false;
         focusedOptionIndex.value = -1;
+        emit('blur', event);
+    }
+
+    function onEnterKey(event: KeyboardEvent): void {
+        const element = list.value?.querySelector<HTMLElement>(`[id="${focusedOptionIndex.value}"]`);
+        if (props.popup) focusElement(target.value);
+        activationTarget(element)?.click();
+        event.preventDefault();
     }
 
     function onListKeyDown(event: KeyboardEvent): void {
@@ -63,7 +116,12 @@
                 event.preventDefault();
                 break;
             case 'ArrowUp':
-                changeFocusedOptionIndex(findOptionIndex(-1));
+                if (event.altKey && props.popup) {
+                    focusElement(target.value);
+                    hide();
+                } else {
+                    changeFocusedOptionIndex(findOptionIndex(-1));
+                }
                 event.preventDefault();
                 break;
             case 'Home':
@@ -77,18 +135,21 @@
             case 'Enter':
             case 'NumpadEnter':
             case 'Space':
-                list.value?.querySelector<HTMLElement>(`[id="${focusedOptionIndex.value}"]`)?.click();
-                event.preventDefault();
+                onEnterKey(event);
+                break;
+            // PrimeVue's Escape falls through to its Tab case.
+            case 'Escape':
+                if (props.popup) {
+                    focusElement(target.value);
+                    hide();
+                }
+                if (overlayVisible.value) hide();
+                break;
+            case 'Tab':
+                if (overlayVisible.value) hide();
                 break;
         }
     }
-
-    // PrimeVue's inline Menu forgets the clicked item when a click lands outside it.
-    function onOutsideClick(event: MouseEvent): void {
-        if (!props.popup && list.value && !list.value.contains(event.target as Node)) focusedOptionIndex.value = -1;
-    }
-    onMounted(() => document.addEventListener('click', onOutsideClick, true));
-    onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick, true));
 
     // The items are native buttons where PrimeVue's are anchors, and a button focused by a mouse click would still
     // click itself on the Space keyup after onListKeyDown has already clicked it.
@@ -96,74 +157,109 @@
         if (event.code === 'Space') event.preventDefault();
     }
 
-    const inlineItemClass = 'cursor-pointer rounded-md px-3 py-2 text-sm hover:bg-muted data-[focused=true]:bg-muted focus-visible:outline-none';
+    // Open popup: a click outside it and its anchor closes it. Inline: the same click forgets the clicked item.
+    function onOutsideClick(event: MouseEvent): void {
+        const clicked = event.target as Node;
+        const isOutsideContainer = !!container.value && !container.value.contains(clicked);
+        const isOutsideTarget = !(target.value && (target.value === clicked || target.value.contains(clicked)));
+        if (overlayVisible.value && isOutsideContainer && isOutsideTarget) hide();
+        else if (!props.popup && isOutsideContainer && isOutsideTarget) focusedOptionIndex.value = -1;
+    }
+    const bindOutsideClickListener = () => document.addEventListener('click', onOutsideClick, true);
+    const unbindOutsideClickListener = () => document.removeEventListener('click', onOutsideClick, true);
+
+    // PrimeVue's ConnectedOverlayScrollHandler and resize listener, both a plain hide for Menu.
+    useHideOnScrollOrResize(target, () => props.popup && overlayVisible.value, hide);
+
+    // PrimeVue's overlay enter and leave hooks, run once the popup is in or out of the DOM.
+    let overlay: HTMLElement | null = null;
+    watch(
+        overlayVisible,
+        (visible) => {
+            if (!props.popup) return;
+            if (visible && container.value) {
+                overlay = container.value;
+                overlay.style.position = 'absolute';
+                overlay.style.top = '0';
+                if (target.value) {
+                    absolutePosition(overlay, target.value);
+                    if (getOuterWidth(target.value) > getOuterWidth(overlay)) overlay.style.minWidth = `${getOuterWidth(target.value)}px`;
+                }
+                bindOutsideClickListener();
+                if (props.autoZIndex) ZIndex.set('menu', overlay, props.baseZIndex || MENU_Z_INDEX);
+                focusElement(list.value);
+                emit('show');
+            } else if (!visible) {
+                unbindOutsideClickListener();
+                emit('hide');
+                if (props.autoZIndex) ZIndex.clear(overlay);
+                overlay = null;
+            }
+        },
+        { flush: 'post' }
+    );
+
+    onMounted(() => {
+        if (!props.popup) bindOutsideClickListener();
+    });
+    onBeforeUnmount(() => {
+        unbindOutsideClickListener();
+        if (props.autoZIndex) ZIndex.clear(overlay);
+    });
 </script>
 
 <template>
-    <DropdownMenu v-if="props.popup">
-        <DropdownMenuTrigger as-child><slot name="trigger" /></DropdownMenuTrigger>
-        <DropdownMenuContent align="start" :class="cn('min-w-40', props.class)" data-slot="menu-list-popup">
-            <template v-for="(item, index) in props.model.filter(isVisible)" :key="index">
-                <DropdownMenuSeparator v-if="item.separator" />
-                <template v-else-if="item.items">
-                    <DropdownMenuLabel data-slot="menu-group-label">{{ item.label }}</DropdownMenuLabel>
-                    <DropdownMenuItem v-for="(child, childIndex) in item.items.filter(isVisible)" :key="childIndex" as-child :disabled="child.disabled" @select="runCommand(child, $event)"><MenuItemContent :item="child" /></DropdownMenuItem>
-                </template>
-                <DropdownMenuItem v-else as-child :disabled="item.disabled" @select="runCommand(item, $event)"><MenuItemContent :item="item" /></DropdownMenuItem>
-            </template>
-        </DropdownMenuContent>
-    </DropdownMenu>
-    <ul
-        v-else
-        :id="`${listId}_list`"
-        ref="list"
-        role="menu"
-        tabindex="0"
-        :aria-activedescendant="focused && focusedOptionIndex !== -1 ? focusedOptionIndex : undefined"
-        :class="cn('flex min-w-40 flex-col gap-0.5 rounded-lg border border-border bg-card p-1 outline-none', props.class)"
-        data-slot="menu-list"
-        @focus="onListFocus"
-        @blur="onListBlur"
-        @keydown="onListKeyDown"
-        @keyup="onListKeyUp"
-    >
-        <!-- Indexed over the whole model, as PrimeVue's ids are, so hiding an item does not renumber the rest. -->
-        <template v-for="(item, index) in props.model" :key="index">
-            <template v-if="isVisible(item)">
-                <li v-if="item.separator" role="separator" class="my-1 border-t border-border" />
-                <template v-else-if="item.items">
-                    <li :id="itemId(index)" role="none" class="px-3 py-1.5 text-xs font-semibold text-muted-foreground uppercase" data-slot="menu-group-label">{{ item.label }}</li>
-                    <template v-for="(child, childIndex) in item.items" :key="childIndex">
-                        <li v-if="isVisible(child) && child.separator" role="separator" class="my-1 border-t border-border" />
-                        <li v-else-if="isVisible(child)" role="none">
-                            <MenuItemContent
+    <!-- PrimeVue's Portal: a popup moves to `appendTo` ('body' by default); 'self' and the inline menu stay in place. -->
+    <Teleport :to="props.appendTo === 'self' ? 'body' : props.appendTo" :disabled="!props.popup || props.appendTo === 'self'">
+        <div v-if="props.popup ? overlayVisible : true" :id="menuId" ref="container" v-bind="$attrs" :class="cn('min-w-40 rounded-lg border border-border bg-card p-1', props.popup && 'shadow-md', props.class)" data-slot="menu">
+            <div v-if="slots.start" data-slot="menu-start"><slot name="start" /></div>
+            <ul
+                :id="`${menuId}_list`"
+                ref="list"
+                role="menu"
+                :tabindex="props.tabindex"
+                :aria-activedescendant="focused && focusedOptionIndex !== -1 ? focusedOptionIndex : undefined"
+                :aria-label="props.ariaLabel"
+                :aria-labelledby="props.ariaLabelledby"
+                class="flex flex-col gap-0.5 outline-none"
+                data-slot="menu-list"
+                @focus="onListFocus"
+                @blur="onListBlur"
+                @keydown="onListKeyDown"
+                @keyup="onListKeyUp"
+            >
+                <!-- Indexed over the whole model, as PrimeVue's ids are, so hiding an item does not renumber the rest. -->
+                <template v-for="(item, index) in props.model" :key="`${item.label}${index}`">
+                    <template v-if="item.items && isVisible(item) && !item.separator">
+                        <li :id="itemId(index)" role="none" :class="cn('px-3 py-1.5 text-xs font-semibold text-muted-foreground uppercase', item.class)" data-slot="menu-group-label">
+                            <slot :name="slots.submenulabel ? 'submenulabel' : 'submenuheader'" :item="item">{{ item.label }}</slot>
+                        </li>
+                        <template v-for="(child, childIndex) in item.items" :key="`${child.label}${index}_${childIndex}`">
+                            <MenuListItem
+                                v-if="isVisible(child) && !child.separator"
                                 :id="itemId(index, childIndex)"
                                 :item="child"
-                                role="menuitem"
-                                tabindex="-1"
-                                :data-disabled="!!child.disabled"
-                                :data-focused="focusedOptionIndex === itemId(index, childIndex)"
-                                :class="inlineItemClass"
-                                @click="onItemClick($event, child, itemId(index, childIndex))"
-                                @mousemove="onItemMouseMove(itemId(index, childIndex))"
+                                :templates="slots"
+                                :focused-option-id="focusedOptionIndex === -1 ? null : focusedOptionIndex"
+                                @item-click="onItemClick"
+                                @item-mousemove="onItemMouseMove"
                             />
-                        </li>
+                            <li v-else-if="isVisible(child) && child.separator" role="separator" class="my-1 border-t border-border" />
+                        </template>
                     </template>
-                </template>
-                <li v-else role="none">
-                    <MenuItemContent
+                    <li v-else-if="isVisible(item) && item.separator" role="separator" class="my-1 border-t border-border" />
+                    <MenuListItem
+                        v-else-if="isVisible(item)"
                         :id="itemId(index)"
                         :item="item"
-                        role="menuitem"
-                        tabindex="-1"
-                        :data-disabled="!!item.disabled"
-                        :data-focused="focusedOptionIndex === itemId(index)"
-                        :class="inlineItemClass"
-                        @click="onItemClick($event, item, itemId(index))"
-                        @mousemove="onItemMouseMove(itemId(index))"
+                        :templates="slots"
+                        :focused-option-id="focusedOptionIndex === -1 ? null : focusedOptionIndex"
+                        @item-click="onItemClick"
+                        @item-mousemove="onItemMouseMove"
                     />
-                </li>
-            </template>
-        </template>
-    </ul>
+                </template>
+            </ul>
+            <div v-if="slots.end" data-slot="menu-end"><slot name="end" /></div>
+        </div>
+    </Teleport>
 </template>

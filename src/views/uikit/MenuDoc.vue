@@ -442,6 +442,12 @@
             ]
         }
     ]);
+
+    // The overlay Menu opens from its ref, as main's `menu.value.toggle(event)` did.
+    const menu = ref<InstanceType<typeof MenuList> | null>(null);
+    function toggleMenu(event: Event): void {
+        menu.value?.toggle(event);
+    }
 </script>
 
 <template>
@@ -499,11 +505,8 @@
         <div class="md:w-1/3">
             <div class="card">
                 <div class="font-semibold text-xl mb-4">Overlay Menu</div>
-                <MenuList :model="overlayMenuItems" popup>
-                    <template #trigger>
-                        <Button variant="outline">Options<IconAngleDown /></Button>
-                    </template>
-                </MenuList>
+                <MenuList ref="menu" :model="overlayMenuItems" popup />
+                <Button type="button" variant="outline" @click="toggleMenu">Options<IconAngleDown /></Button>
             </div>
 
             <div class="card">

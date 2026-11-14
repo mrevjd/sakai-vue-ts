@@ -1,4 +1,4 @@
-import { mount, RouterLinkStub } from '@vue/test-utils';
+import { mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { pressSpaceOnFocusedButton } from '@/test/keys';
@@ -23,11 +23,20 @@ describe('MenuList', () => {
         expect(command).toHaveBeenCalledWith(expect.objectContaining({ item: model[0]!.items![0] }));
     });
 
-    it('in popup mode renders the trigger slot and opens the items in a dropdown', async () => {
-        const wrapper = tracked(mount(MenuList, { props: { model: [{ label: 'Save' }, { label: 'Update' }], popup: true }, slots: { trigger: '<button data-testid="open">Options</button>' }, attachTo: document.body }));
-        expect(document.body.querySelector('[role=menuitem]')).toBeNull();
-        await wrapper.get('[data-testid=open]').trigger('click');
+    // PrimeVue's popup Menu is opened by `menu.toggle(event)` on a ref; the trigger is the consumer's own button.
+    async function openPopup(wrapper: VueWrapper) {
+        const trigger = document.createElement('button');
+        document.body.appendChild(trigger);
+        trigger.addEventListener('click', (event) => (wrapper.vm as unknown as { toggle: (event: Event) => void }).toggle(event));
+        trigger.click();
         await nextTick();
+        await nextTick();
+    }
+
+    it('in popup mode renders nothing until toggled, then the items', async () => {
+        const wrapper = tracked(mount(MenuList, { props: { model: [{ label: 'Save' }, { label: 'Update' }], popup: true }, attachTo: document.body }));
+        expect(document.body.querySelector('[role=menuitem]')).toBeNull();
+        await openPopup(wrapper);
         expect(Array.from(document.body.querySelectorAll('[role=menuitem]')).map((i) => i.textContent?.trim())).toEqual(['Save', 'Update']);
         wrapper.unmount();
     });
@@ -61,9 +70,8 @@ describe('MenuList', () => {
     it('in popup mode a routed item is the menuitem itself and a click runs its command once', async () => {
         const command = vi.fn();
         const item: MenuModelItem = { label: 'Router', to: '/x', command };
-        const wrapper = tracked(mount(MenuList, { props: { model: [item], popup: true }, slots: { trigger: '<button data-testid="open">Options</button>' }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: document.body }));
-        await wrapper.get('[data-testid=open]').trigger('click');
-        await nextTick();
+        const wrapper = tracked(mount(MenuList, { props: { model: [item], popup: true }, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: document.body }));
+        await openPopup(wrapper);
         const menuitem = document.body.querySelector<HTMLElement>('[role=menuitem]');
         expect(menuitem?.tagName).toBe('A');
         expect(document.body.querySelector('[role=menuitem] a, [role=menuitem] button')).toBeNull();

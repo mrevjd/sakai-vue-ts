@@ -39,6 +39,12 @@
         { label: 'Update', icon: IconRefresh },
         { label: 'Delete', icon: IconTrash }
     ]);
+
+    // The card Menu opens from its ref, as main's `menuRef.value.toggle(event)` did.
+    const menuRef = ref<InstanceType<typeof MenuList> | null>(null);
+    function toggle(event: Event): void {
+        menuRef.value?.toggle(event);
+    }
 </script>
 
 <template>
@@ -157,11 +163,8 @@
                     <CardHeader>
                         <div class="flex items-center justify-between">
                             <CardTitle class="text-xl font-semibold">Card</CardTitle>
-                            <MenuList :model="cardMenu" popup>
-                                <template #trigger>
-                                    <Button variant="ghost" size="icon" aria-label="Card options"><IconPlus /></Button>
-                                </template>
-                            </MenuList>
+                            <Button variant="ghost" size="icon" aria-label="Card options" @click="toggle"><IconPlus /></Button>
+                            <MenuList id="config_menu" ref="menuRef" :model="cardMenu" popup />
                         </div>
                     </CardHeader>
                     <CardContent>

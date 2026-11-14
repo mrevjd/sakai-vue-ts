@@ -6,7 +6,8 @@ export interface MenuModelItem {
     key?: string;
     label?: string;
     icon?: Component;
-    command?: (event: { originalEvent: Event; item: MenuModelItem }) => void;
+    // Menu also passes the clicked item's element id, as PrimeVue's Menu does.
+    command?: (event: { originalEvent: Event; item: MenuModelItem; id?: string }) => void;
     to?: string;
     url?: string;
     target?: string;
@@ -21,6 +22,9 @@ export interface MenuModelItem {
 export interface MegaMenuItem extends Omit<MenuModelItem, 'items'> {
     items?: MenuModelItem[][];
 }
+
+// The classes the port draws an item's icon with; also what the itemicon slots receive as `class`.
+export const ICON_CLASS = 'size-4 shrink-0';
 
 export function isVisible(item: MenuModelItem): boolean {
     return item.visible !== false;
