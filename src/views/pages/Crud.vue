@@ -3,17 +3,16 @@
     import AppToolbar from '@/components/Toolbar.vue';
     import StarRating from '@/components/StarRating.vue';
     import { createColumns, DataTable } from '@/components/data-table';
+    import Dialog from '@/components/Dialog.vue';
     import { Badge } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
-    import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
     import { NumberField, NumberFieldContent, NumberFieldDecrement, NumberFieldIncrement, NumberFieldInput } from '@/components/ui/number-field';
     import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
     import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { Textarea } from '@/components/ui/textarea';
-    import { IconExclamationTriangle, IconPencil, IconPlus, IconSearch, IconTrash, IconUpload } from '@/components/icons';
-    import { useConfirm } from '@/composables/useConfirm';
+    import { IconCheck, IconExclamationTriangle, IconPencil, IconPlus, IconSearch, IconTimes, IconTrash, IconUpload } from '@/components/icons';
     import { useToast } from '@/composables/useToast';
     import { ProductService } from '@/service/ProductService';
     import type { Product } from '@/service/types';
@@ -24,7 +23,6 @@
     type Draft = Partial<Product>;
 
     const toast = useToast();
-    const confirm = useConfirm();
     // Generic SFCs compile to a function type, so InstanceType cannot name the exposed surface; this is the part of it used here.
     const table = ref<{ visibleRows: () => Row[] } | null>(null);
 
@@ -32,6 +30,8 @@
     const selectedProducts = ref<Row[]>([]);
     const globalFilter = ref('');
     const productDialog = ref(false);
+    const deleteProductDialog = ref(false);
+    const deleteProductsDialog = ref(false);
     const product = ref<Draft>({});
     const submitted = ref(false);
 
@@ -126,36 +126,30 @@
         productDialog.value = true;
     }
 
+    // The original confirms deletes with two plain Dialogs rather than the confirmation service, which is what lets
+    // the message bold the product name and gives each its own buttons.
     function confirmDeleteProduct(item: Product): void {
-        confirm.require({
-            header: 'Confirm',
-            message: `Are you sure you want to delete ${item.name}?`,
-            icon: IconExclamationTriangle,
-            acceptLabel: 'Yes',
-            rejectLabel: 'No',
-            acceptVariant: 'destructive',
-            accept: () => {
-                products.value = products.value.filter((row) => row.id !== item.id);
-                toast.add({ severity: 'success', summary: 'Successful', detail: 'Product Deleted', life: 3000 });
-            }
-        });
+        product.value = item;
+        deleteProductDialog.value = true;
+    }
+
+    function deleteProduct(): void {
+        products.value = products.value.filter((row) => row.id !== product.value.id);
+        deleteProductDialog.value = false;
+        product.value = {};
+        toast.add({ severity: 'success', summary: 'Successful', detail: 'Product Deleted', life: 3000 });
     }
 
     function confirmDeleteSelected(): void {
-        confirm.require({
-            header: 'Confirm',
-            message: 'Are you sure you want to delete the selected products?',
-            icon: IconExclamationTriangle,
-            acceptLabel: 'Yes',
-            rejectLabel: 'No',
-            acceptVariant: 'destructive',
-            accept: () => {
-                const ids = new Set(selectedProducts.value.map((row) => row.id));
-                products.value = products.value.filter((row) => !ids.has(row.id));
-                selectedProducts.value = [];
-                toast.add({ severity: 'success', summary: 'Successful', detail: 'Products Deleted', life: 3000 });
-            }
-        });
+        deleteProductsDialog.value = true;
+    }
+
+    function deleteSelectedProducts(): void {
+        const ids = new Set(selectedProducts.value.map((row) => row.id));
+        products.value = products.value.filter((row) => !ids.has(row.id));
+        deleteProductsDialog.value = false;
+        selectedProducts.value = [];
+        toast.add({ severity: 'success', summary: 'Successful', detail: 'Products Deleted', life: 3000 });
     }
 
     function exportCSV(): void {
@@ -210,68 +204,89 @@
             </DataTable>
         </div>
 
-        <Dialog v-model:open="productDialog">
-            <DialogContent class="sm:max-w-[450px]">
-                <DialogHeader>
-                    <DialogTitle>Product Details</DialogTitle>
-                </DialogHeader>
-                <div class="flex flex-col gap-6">
-                    <img v-if="product.image" :src="`https://primefaces.org/cdn/primevue/images/product/${product.image}`" :alt="product.image" class="m-auto block pb-4" />
-                    <div>
-                        <Label for="name" class="mb-3 block font-bold">Name</Label>
-                        <Input id="name" v-model.trim="product.name" required autofocus :aria-invalid="submitted && !product.name" />
-                        <small v-if="submitted && !product.name" class="text-destructive">Name is required.</small>
-                    </div>
-                    <div>
-                        <Label for="description" class="mb-3 block font-bold">Description</Label>
-                        <Textarea id="description" v-model="product.description" rows="3" />
-                    </div>
-                    <div>
-                        <Label for="inventoryStatus" class="mb-3 block font-bold">Inventory Status</Label>
-                        <Select v-model="product.inventoryStatus">
-                            <SelectTrigger id="inventoryStatus" class="w-full"><SelectValue placeholder="Select a Status" /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem v-for="status in statuses" :key="status.value" :value="status.value">{{ status.label }}</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div>
-                        <span class="mb-4 block font-bold">Category</span>
-                        <RadioGroup v-model="product.category" class="grid grid-cols-2 gap-4">
-                            <div v-for="category in categories" :key="category" class="flex items-center gap-2">
-                                <RadioGroupItem :id="`category-${category}`" :value="category" />
-                                <Label :for="`category-${category}`">{{ category }}</Label>
-                            </div>
-                        </RadioGroup>
-                    </div>
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <Label for="price" class="mb-3 block font-bold">Price</Label>
-                            <NumberField id="price" v-model="product.price" :min="0" :format-options="{ style: 'currency', currency: 'USD', currencyDisplay: 'symbol' }">
-                                <NumberFieldContent>
-                                    <NumberFieldDecrement />
-                                    <NumberFieldInput />
-                                    <NumberFieldIncrement />
-                                </NumberFieldContent>
-                            </NumberField>
+        <!-- sm:max-w-none lets the original's 450px width apply above the phone breakpoint. -->
+        <Dialog v-model:visible="productDialog" :style="{ width: '450px' }" class="sm:max-w-none" header="Product Details" :modal="true">
+            <div class="flex flex-col gap-6">
+                <img v-if="product.image" :src="`https://primefaces.org/cdn/primevue/images/product/${product.image}`" :alt="product.image" class="m-auto block pb-4" />
+                <div>
+                    <Label for="name" class="mb-3 block font-bold">Name</Label>
+                    <Input id="name" v-model.trim="product.name" required autofocus :aria-invalid="submitted && !product.name" />
+                    <small v-if="submitted && !product.name" class="text-destructive">Name is required.</small>
+                </div>
+                <div>
+                    <Label for="description" class="mb-3 block font-bold">Description</Label>
+                    <Textarea id="description" v-model="product.description" rows="3" />
+                </div>
+                <div>
+                    <Label for="inventoryStatus" class="mb-3 block font-bold">Inventory Status</Label>
+                    <Select v-model="product.inventoryStatus">
+                        <SelectTrigger id="inventoryStatus" class="w-full"><SelectValue placeholder="Select a Status" /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem v-for="status in statuses" :key="status.value" :value="status.value">{{ status.label }}</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div>
+                    <span class="mb-4 block font-bold">Category</span>
+                    <RadioGroup v-model="product.category" class="grid grid-cols-2 gap-4">
+                        <div v-for="category in categories" :key="category" class="flex items-center gap-2">
+                            <RadioGroupItem :id="`category-${category}`" :value="category" />
+                            <Label :for="`category-${category}`">{{ category }}</Label>
                         </div>
-                        <div>
-                            <Label for="quantity" class="mb-3 block font-bold">Quantity</Label>
-                            <NumberField id="quantity" v-model="product.quantity" :min="0" :step="1" :format-options="{ maximumFractionDigits: 0 }">
-                                <NumberFieldContent>
-                                    <NumberFieldDecrement />
-                                    <NumberFieldInput />
-                                    <NumberFieldIncrement />
-                                </NumberFieldContent>
-                            </NumberField>
-                        </div>
+                    </RadioGroup>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <Label for="price" class="mb-3 block font-bold">Price</Label>
+                        <NumberField id="price" v-model="product.price" :min="0" :format-options="{ style: 'currency', currency: 'USD', currencyDisplay: 'symbol' }">
+                            <NumberFieldContent>
+                                <NumberFieldDecrement />
+                                <NumberFieldInput />
+                                <NumberFieldIncrement />
+                            </NumberFieldContent>
+                        </NumberField>
+                    </div>
+                    <div>
+                        <Label for="quantity" class="mb-3 block font-bold">Quantity</Label>
+                        <NumberField id="quantity" v-model="product.quantity" :min="0" :step="1" :format-options="{ maximumFractionDigits: 0 }">
+                            <NumberFieldContent>
+                                <NumberFieldDecrement />
+                                <NumberFieldInput />
+                                <NumberFieldIncrement />
+                            </NumberFieldContent>
+                        </NumberField>
                     </div>
                 </div>
-                <DialogFooter>
-                    <Button variant="ghost" @click="hideDialog">Cancel</Button>
-                    <Button @click="saveProduct">Save</Button>
-                </DialogFooter>
-            </DialogContent>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="hideDialog"><IconTimes />Cancel</Button>
+                <Button @click="saveProduct"><IconCheck />Save</Button>
+            </template>
+        </Dialog>
+
+        <Dialog v-model:visible="deleteProductDialog" :style="{ width: '450px' }" class="sm:max-w-none" header="Confirm" :modal="true">
+            <div class="flex items-center gap-4">
+                <IconExclamationTriangle class="size-8 shrink-0" />
+                <span v-if="product"
+                    >Are you sure you want to delete <b>{{ product.name }}</b
+                    >?</span
+                >
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="deleteProductDialog = false"><IconTimes />No</Button>
+                <Button @click="deleteProduct"><IconCheck />Yes</Button>
+            </template>
+        </Dialog>
+
+        <Dialog v-model:visible="deleteProductsDialog" :style="{ width: '450px' }" class="sm:max-w-none" header="Confirm" :modal="true">
+            <div class="flex items-center gap-4">
+                <IconExclamationTriangle class="size-8 shrink-0" />
+                <span v-if="product">Are you sure you want to delete the selected products?</span>
+            </div>
+            <template #footer>
+                <Button variant="ghost" @click="deleteProductsDialog = false"><IconTimes />No</Button>
+                <Button variant="ghost" @click="deleteSelectedProducts"><IconCheck />Yes</Button>
+            </template>
         </Dialog>
     </div>
 </template>

@@ -224,7 +224,7 @@
             <div class="card">
                 <div class="font-semibold text-xl mb-4">ConfirmDialog</div>
                 <Button variant="destructive" @click="openConfirmation"><IconTrash />Delete</Button>
-                <Dialog v-model:visible="displayConfirmation" header="Confirmation" :style="{ width: '350px' }" class="max-w-none sm:max-w-none" :modal="true">
+                <Dialog v-model:visible="displayConfirmation" header="Confirmation" :style="{ width: '350px' }" :modal="true">
                     <div class="flex items-center justify-center">
                         <IconExclamationTriangle class="mr-4 size-8 shrink-0" />
                         <span>Are you sure you want to proceed?</span>
