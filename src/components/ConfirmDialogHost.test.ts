@@ -1,15 +1,107 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, isProxy } from 'vue';
-import { closeConfirm, confirmState, requireConfirm } from '@/composables/useConfirm';
+import { closeConfirm, confirmState, requireConfirm, type ConfirmOptions } from '@/composables/useConfirm';
 import { withoutTouch } from '@/test/touch';
+import { tracked, unmountTracked } from '@/test/tracked';
 import ConfirmDialogHost from './ConfirmDialogHost.vue';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const flush = async () => {
+    await settle();
+    await settle();
+};
 
 afterEach(() => {
+    unmountTracked();
     closeConfirm();
     document.body.innerHTML = '';
+});
+
+// PrimeVue's ConfirmDialog is a Dialog: a header close button, Escape and the close button hide it running only
+// onHide, the accept button takes focus, and the mask does not close it.
+describe('ConfirmDialogHost as PrimeVue ConfirmDialog', () => {
+    async function openDialog(options: Partial<ConfirmOptions> = {}, slots: Record<string, (props: Record<string, unknown>) => unknown> = {}, props: Record<string, unknown> = {}) {
+        const callbacks = { accept: vi.fn(), reject: vi.fn(), onHide: vi.fn(), onShow: vi.fn() };
+        tracked(mount(ConfirmDialogHost, { props, slots: slots as never, attachTo: document.body }));
+        requireConfirm({ header: 'Confirm', message: 'Proceed?', ...callbacks, ...options });
+        await flush();
+        const dialog = () => document.querySelector<HTMLElement>('[role=alertdialog]');
+        return { ...callbacks, dialog };
+    }
+
+    it('hides on Escape running onHide, not reject', async () => {
+        const { reject, accept, onHide, dialog } = await openDialog();
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        await flush();
+        expect(confirmState.visible).toBe(false);
+        expect(dialog()).toBeNull();
+        expect(onHide).toHaveBeenCalledTimes(1);
+        expect(reject).not.toHaveBeenCalled();
+        expect(accept).not.toHaveBeenCalled();
+    });
+
+    it('has a header close button that hides running onHide, not reject', async () => {
+        const { reject, onHide, dialog } = await openDialog();
+        const close = dialog()!.querySelector<HTMLElement>('[data-slot=dialog-header] [aria-label=Close]');
+        expect(close).not.toBeNull();
+        close!.click();
+        await flush();
+        expect(confirmState.visible).toBe(false);
+        expect(onHide).toHaveBeenCalledTimes(1);
+        expect(reject).not.toHaveBeenCalled();
+    });
+
+    it('focuses the accept button on opening, or the reject button when defaultFocus is reject', async () => {
+        await openDialog();
+        expect(document.activeElement?.getAttribute('data-testid')).toBe('confirm-accept');
+        unmountTracked();
+        closeConfirm();
+        document.body.innerHTML = '';
+
+        await openDialog({ defaultFocus: 'reject' });
+        expect(document.activeElement?.getAttribute('data-testid')).toBe('confirm-reject');
+    });
+
+    it('stays open when the mask is pressed', async () => {
+        const { reject } = await openDialog();
+        const mask = document.querySelector<HTMLElement>('[data-slot=dialog-overlay]')!;
+        mask.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
+        mask.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
+        await flush();
+        expect(confirmState.visible).toBe(true);
+        expect(reject).not.toHaveBeenCalled();
+    });
+
+    it('calls onShow when it opens', async () => {
+        const { onShow } = await openDialog();
+        expect(onShow).toHaveBeenCalledTimes(1);
+    });
+
+    it('labels and binds the buttons from acceptProps and rejectProps with their icons and classes', async () => {
+        const AcceptIcon = { render: () => h('svg', { 'data-testid': 'accept-icon' }) };
+        const { dialog } = await openDialog({ acceptProps: { label: 'Delete', variant: 'destructive' }, rejectProps: { label: 'Keep' }, acceptIcon: AcceptIcon, rejectClass: 'reject-class' });
+        const acceptButton = dialog()!.querySelector<HTMLElement>('[data-testid=confirm-accept]')!;
+        const rejectButton = dialog()!.querySelector<HTMLElement>('[data-testid=confirm-reject]')!;
+        expect(acceptButton.textContent).toContain('Delete');
+        expect(acceptButton.getAttribute('data-variant')).toBe('destructive');
+        expect(acceptButton.querySelector('[data-testid=accept-icon]')).not.toBeNull();
+        expect(rejectButton.textContent).toContain('Keep');
+        expect(rejectButton.classList.contains('reject-class')).toBe(true);
+    });
+
+    it('renders the message slot with the confirmation', async () => {
+        const { dialog } = await openDialog({}, { message: ({ message }) => h('b', { 'data-testid': 'custom-message' }, (message as ConfirmOptions).message) });
+        expect(dialog()!.querySelector('[data-testid=custom-message]')?.textContent).toBe('Proceed?');
+    });
+
+    it('shows only confirmations of its group', async () => {
+        const { dialog } = await openDialog({}, {}, { group: 'other' });
+        expect(dialog()).toBeNull();
+        requireConfirm({ header: 'Grouped', message: 'In the group', group: 'other' });
+        await flush();
+        expect(dialog()?.textContent).toContain('In the group');
+    });
 });
 
 describe('ConfirmDialogHost', () => {

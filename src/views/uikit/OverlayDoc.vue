@@ -83,9 +83,8 @@
             target,
             message: 'Are you sure you want to proceed?',
             icon: IconExclamationTriangle,
-            acceptLabel: 'Save',
-            rejectLabel: 'Cancel',
-            rejectVariant: 'outline',
+            rejectProps: { label: 'Cancel', variant: 'outline' },
+            acceptProps: { label: 'Save' },
             accept: () => toast.add({ severity: 'info', summary: 'Confirmed', detail: 'You have accepted', life: 3000 }),
             reject: () => toast.add({ severity: 'info', summary: 'Rejected', detail: 'You have rejected', life: 3000 })
         });

@@ -1,17 +1,49 @@
 import { shallowReactive, shallowReadonly, type Component } from 'vue';
+import type { ButtonVariants } from '@/components/ui/button';
 
+/** Props for a confirmation button, PrimeVue's acceptProps and rejectProps: label and icon, then any Button prop or attribute. */
+export type ConfirmButtonProps = {
+    label?: string;
+    icon?: Component;
+    variant?: ButtonVariants['variant'];
+    size?: ButtonVariants['size'];
+    class?: string;
+} & Record<string, unknown>;
+
+/** primevue/confirmationoptions, with icons as components rather than icon class names. */
 export interface ConfirmOptions {
-    /** Element to anchor a popover to; without it the alert dialog is used. */
+    /** Element to anchor a popover to; without it the dialog is used. */
     target?: HTMLElement;
     message?: string;
     header?: string;
+    /** Only a ConfirmDialogHost or ConfirmPopover with the same group shows it. */
+    group?: string;
     icon?: Component;
+    /** Dialog only, as in PrimeVue's ConfirmDialog. */
+    position?: 'center' | 'top' | 'bottom' | 'left' | 'right' | 'topleft' | 'topright' | 'bottomleft' | 'bottomright';
+    blockScroll?: boolean;
+    appendTo?: string | HTMLElement;
+    modal?: boolean;
+    closeOnEscape?: boolean;
     acceptLabel?: string;
     rejectLabel?: string;
+    acceptIcon?: Component;
+    rejectIcon?: Component;
+    acceptClass?: string;
+    rejectClass?: string;
+    acceptProps?: ConfirmButtonProps;
+    rejectProps?: ConfirmButtonProps;
+    /** 'accept' (the default) or 'reject': the button focused on opening. */
+    defaultFocus?: string;
+    /** Shorthands for acceptProps.variant and rejectProps.variant, which take precedence. */
     acceptVariant?: 'default' | 'destructive';
     rejectVariant?: 'outline' | 'ghost' | 'secondary';
     accept?: () => void;
     reject?: () => void;
+    /** Runs when a host shows the confirmation. */
+    onShow?: () => void;
+    /** Runs when the confirmation is dismissed without accept or reject: the dialog's close button or Escape, a click outside the popover. */
+    onHide?: () => void;
 }
 
 interface ConfirmState {
@@ -45,6 +77,12 @@ export function rejectConfirm(): void {
     settle(state.options?.reject);
 }
 
+/** Dismisses without accepting or rejecting, running onHide: PrimeVue's onHide in ConfirmDialog and ConfirmPopup. */
+export function hideConfirm(): void {
+    settle(state.options?.onHide);
+}
+
+/** Closes with no callback at all: PrimeVue's ConfirmationService close(). */
 export function closeConfirm(): void {
     settle(undefined);
 }
