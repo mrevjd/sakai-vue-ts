@@ -16,6 +16,8 @@ afterEach(() => {
     unmountTracked();
     closeConfirm();
     document.body.innerHTML = '';
+    // In afterEach so a failing breakpoints assertion cannot leave its rule behind for the next test.
+    document.head.querySelectorAll('style[data-dialog-breakpoints]').forEach((style) => style.remove());
 });
 
 // PrimeVue's ConfirmDialog is a Dialog: a header close button, Escape and the close button hide it running only
@@ -172,7 +174,6 @@ describe('ConfirmDialogHost as PrimeVue ConfirmDialog', () => {
         document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 50, clientY: 50 }));
         expect(dialog()!.style.left).toBe('');
         expect(document.head.querySelector('style[data-dialog-breakpoints]')?.textContent).toContain('width: 90vw !important');
-        document.head.querySelectorAll('style[data-dialog-breakpoints]').forEach((style) => style.remove());
     });
 
     it('runs accept and not onHide from the accept button', async () => {

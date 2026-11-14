@@ -1,55 +1,10 @@
-import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defineComponent, h, ref } from 'vue';
-import { spyListeners } from '@/test/listeners';
-import { tracked, unmountTracked } from '@/test/tracked';
-import Dialog from './Dialog.vue';
+import { h } from 'vue';
+import { flush, footerSave, pointer, resetDialogDom, settle, setupDialog as setup } from '@/test/dialog';
+import { unmountTracked } from '@/test/tracked';
 
-afterEach(() => {
-    unmountTracked();
-    document.body.innerHTML = '';
-    document.head.querySelectorAll('style[data-dialog-breakpoints]').forEach((style) => style.remove());
-    document.body.removeAttribute('style');
-});
-
-// Reka's FocusScope focuses on the tick after mount and gives focus back on a timeout after unmount.
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const flush = async () => {
-    await settle();
-    await settle();
-};
-
-type Slots = Record<string, (props: Record<string, unknown>) => unknown>;
-
-function setup(props: Record<string, unknown> = {}, slots: Slots = {}) {
-    const visible = ref(false);
-    const opener = document.createElement('button');
-    opener.textContent = 'Show';
-    document.body.appendChild(opener);
-    const Host = defineComponent({
-        setup: () => () => h(Dialog, { header: 'Dialog', modal: true, ...props, visible: visible.value, 'onUpdate:visible': (value: boolean) => (visible.value = value) }, slots)
-    });
-    const wrapper = tracked(mount(Host, { attachTo: document.body }));
-    async function open(): Promise<void> {
-        opener.focus();
-        visible.value = true;
-        await flush();
-    }
-    const content = () => document.querySelector<HTMLElement>('[data-slot=dialog-content]');
-    const overlay = () => document.querySelector<HTMLElement>('[data-slot=dialog-overlay]');
-    const header = () => document.querySelector<HTMLElement>('[data-slot=dialog-header]');
-    const closeButton = () => document.querySelector<HTMLElement>('[data-slot=dialog-header-actions] [aria-label=Close]');
-    const maximizeButton = () => document.querySelector<HTMLElement>('[data-slot=dialog-header-actions] [data-slot=dialog-maximize]');
-    const dialog = () => wrapper.findComponent(Dialog);
-    return { wrapper, visible, open, opener, content, overlay, header, closeButton, maximizeButton, dialog };
-}
-
-// The page is locked by Reka's inline overflow under a modal dialog, or by the class a non-modal blocking one adds.
-const pageLocked = () => document.body.classList.contains('p-overflow-hidden') || document.body.style.overflow === 'hidden';
-
-const pointer = (type: string, init: PointerEventInit = {}) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', ...init });
-const mouse = (type: string, init: MouseEventInit = {}) => new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init });
-const footerSave = { footer: () => h('button', { type: 'button' }, 'Save') };
+// Dragging is in Dialog.drag.test.ts; placement, breakpoints and the page scroll lock are in Dialog.document.test.ts.
+afterEach(resetDialogDom);
 
 describe('Dialog', () => {
     describe('mask (B43)', () => {
@@ -97,136 +52,6 @@ describe('Dialog', () => {
             outside.click();
             await flush();
             expect(visible.value).toBe(true);
-        });
-    });
-
-    describe('dragging the header (B44)', () => {
-        // jsdom has no layout: the dialog reports a 300 by 200 box at (400, 250) until it is given a left or top.
-        function layOut(element: HTMLElement): void {
-            Object.defineProperty(element, 'offsetWidth', { configurable: true, value: 300 });
-            Object.defineProperty(element, 'offsetHeight', { configurable: true, value: 200 });
-            element.getBoundingClientRect = () => {
-                const left = element.style.left ? parseFloat(element.style.left) : 400;
-                const top = element.style.top ? parseFloat(element.style.top) : 250;
-                return { left, top, width: 300, height: 200, right: left + 300, bottom: top + 200, x: left, y: top, toJSON: () => ({}) };
-            };
-        }
-
-        async function openLaidOut(props: Record<string, unknown> = {}) {
-            const context = setup(props);
-            await context.open();
-            layOut(context.content()!);
-            return context;
-        }
-
-        it('moves the dialog by the pointer delta and emits dragstart and dragend', async () => {
-            const { header, content, dialog } = await openLaidOut();
-            header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
-            expect(dialog().emitted('dragstart')).toHaveLength(1);
-            expect(document.body.getAttribute('data-p-unselectable-text')).toBe('true');
-            expect(document.body.style.userSelect).toBe('none');
-            document.dispatchEvent(mouse('mousemove', { clientX: 520, clientY: 330 }));
-            expect(content()!.style.position).toBe('fixed');
-            expect(content()!.style.left).toBe('420px');
-            expect(content()!.style.top).toBe('280px');
-            document.dispatchEvent(mouse('mousemove', { clientX: 510, clientY: 310 }));
-            expect(content()!.style.left).toBe('410px');
-            expect(content()!.style.top).toBe('260px');
-            document.dispatchEvent(mouse('mouseup', { clientX: 510, clientY: 310 }));
-            expect(dialog().emitted('dragend')).toHaveLength(1);
-            expect(document.body.hasAttribute('data-p-unselectable-text')).toBe(false);
-            expect(document.body.style.userSelect).toBe('');
-            document.dispatchEvent(mouse('mousemove', { clientX: 600, clientY: 400 }));
-            expect(content()!.style.left).toBe('410px');
-        });
-
-        it('keeps the dialog inside the viewport and right of minX and below minY', async () => {
-            const { header, content } = await openLaidOut({ minX: 100, minY: 100 });
-            header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
-            document.dispatchEvent(mouse('mousemove', { clientX: 510, clientY: 310 }));
-            expect(content()!.style.left).toBe('410px');
-            expect(content()!.style.top).toBe('260px');
-            // 410 + 400 + 300 passes the 1024px wide jsdom viewport; 260 - 200 is above minY.
-            document.dispatchEvent(mouse('mousemove', { clientX: 910, clientY: 110 }));
-            expect(content()!.style.left).toBe('410px');
-            expect(content()!.style.top).toBe('260px');
-            // The axis that stays in bounds still moves.
-            document.dispatchEvent(mouse('mousemove', { clientX: 510, clientY: 330 }));
-            expect(content()!.style.left).toBe('410px');
-            expect(content()!.style.top).toBe('280px');
-        });
-
-        it('moves past the viewport when keepInViewport is false', async () => {
-            const { header, content } = await openLaidOut({ keepInViewport: false });
-            header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
-            document.dispatchEvent(mouse('mousemove', { clientX: 1000, clientY: 0 }));
-            expect(content()!.style.left).toBe('900px');
-            expect(content()!.style.top).toBe('-50px');
-        });
-
-        it('does not drag when draggable is false, nor from the header buttons', async () => {
-            const notDraggable = await openLaidOut({ draggable: false });
-            notDraggable.header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
-            document.dispatchEvent(mouse('mousemove', { clientX: 520, clientY: 330 }));
-            expect(notDraggable.content()!.style.left).toBe('');
-            expect(notDraggable.dialog().emitted('dragstart')).toBeUndefined();
-            unmountTracked();
-            document.body.innerHTML = '';
-
-            const draggable = await openLaidOut();
-            draggable.closeButton()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
-            document.dispatchEvent(mouse('mousemove', { clientX: 520, clientY: 330 }));
-            expect(draggable.content()!.style.left).toBe('');
-            expect(draggable.dialog().emitted('dragstart')).toBeUndefined();
-        });
-
-        it('removes its document drag listeners once the dialog has closed', async () => {
-            const listeners = spyListeners();
-            try {
-                const { open, visible } = setup();
-                await open();
-                visible.value = false;
-                await flush();
-                expect(listeners.added(['mousemove', 'mouseup'], [document]).length).toBeGreaterThan(0);
-                expect(listeners.leaked(['mousemove', 'mouseup'], [document])).toEqual([]);
-            } finally {
-                listeners.restore();
-            }
-        });
-
-        it('drops the bottom and right anchors of a positioned dialog once it is dragged', async () => {
-            const { header, content } = await openLaidOut({ position: 'bottomright' });
-            header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
-            document.dispatchEvent(mouse('mousemove', { clientX: 510, clientY: 310 }));
-            expect(content()!.style.left).toBe('410px');
-            expect(content()!.style.top).toBe('260px');
-            expect(content()!.style.bottom).toBe('auto');
-            expect(content()!.style.right).toBe('auto');
-        });
-
-        it('removes its drag listeners and the page text lock when unmounted in the middle of a drag', async () => {
-            const listeners = spyListeners();
-            try {
-                const { header, wrapper } = await openLaidOut();
-                header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
-                wrapper.unmount();
-                await flush();
-                expect(listeners.added(['mousemove', 'mouseup'], [document]).length).toBeGreaterThan(0);
-                expect(listeners.leaked(['mousemove', 'mouseup'], [document])).toEqual([]);
-                expect(document.body.hasAttribute('data-p-unselectable-text')).toBe(false);
-                expect(document.body.style.userSelect).toBe('');
-            } finally {
-                listeners.restore();
-            }
-        });
-
-        it('ends a drag with dragend, with no event, when the dialog closes in the middle of it', async () => {
-            const { header, visible, dialog } = await openLaidOut();
-            header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
-            visible.value = false;
-            await flush();
-            expect(dialog().emitted('dragend')).toEqual([[undefined]]);
-            expect(document.body.style.userSelect).toBe('');
         });
     });
 
@@ -393,89 +218,6 @@ describe('Dialog', () => {
         });
     });
 
-    describe('placement and document settings', () => {
-        it('exposes the position on the content element', async () => {
-            const { open, content } = setup({ position: 'topright' });
-            await open();
-            expect(content()!.getAttribute('data-position')).toBe('topright');
-        });
-
-        it('writes a width rule per breakpoint for this dialog and removes it on unmount', async () => {
-            const { open, content, wrapper } = setup({ breakpoints: { '960px': '75vw' } });
-            await open();
-            const style = document.head.querySelector('style[data-dialog-breakpoints]');
-            const id = content()!.getAttribute('data-dialog-id');
-            expect(id).toBeTruthy();
-            expect(style?.textContent).toContain('@media screen and (max-width: 960px)');
-            expect(style?.textContent).toContain(`[data-dialog-id="${id}"]`);
-            expect(style?.textContent).toContain('width: 75vw !important');
-            wrapper.unmount();
-            expect(document.head.querySelector('style[data-dialog-breakpoints]')).toBeNull();
-        });
-
-        it('renders in place when appendTo is self', async () => {
-            const { open, content } = setup({ appendTo: 'self' });
-            await open();
-            expect(content()).not.toBeNull();
-            expect(content()!.parentElement).not.toBe(document.body);
-            expect(content()!.closest('[data-v-app]')).not.toBeNull();
-        });
-
-        it('blocks page scroll for a non-modal dialog with blockScroll, and restores it on close', async () => {
-            const { open, visible } = setup({ modal: false, blockScroll: true });
-            await open();
-            expect(pageLocked()).toBe(true);
-            visible.value = false;
-            await flush();
-            expect(pageLocked()).toBe(false);
-        });
-
-        it('releases its scroll block when unmounted while open', async () => {
-            const { open, wrapper } = setup({ modal: false, blockScroll: true });
-            await open();
-            expect(pageLocked()).toBe(true);
-            wrapper.unmount();
-            await flush();
-            expect(pageLocked()).toBe(false);
-        });
-
-        it('blocks page scroll while a non-modal maximizable dialog is maximized', async () => {
-            const { open, maximizeButton } = setup({ modal: false, maximizable: true });
-            await open();
-            expect(pageLocked()).toBe(false);
-            maximizeButton()!.click();
-            await flush();
-            expect(pageLocked()).toBe(true);
-            maximizeButton()!.click();
-            await flush();
-            expect(pageLocked()).toBe(false);
-        });
-
-        // Reka locks the page under a modal dialog with inline styles; the non-modal block must neither free the page under
-        // an open modal nor leave it locked once both have closed, whichever closes first.
-        it('keeps the page locked until both a modal and a non-modal blocking dialog have closed, in either order', async () => {
-            const modal = setup({ modal: true });
-            const blocking = setup({ modal: false, blockScroll: true });
-            await modal.open();
-            await blocking.open();
-            modal.visible.value = false;
-            await flush();
-            expect(pageLocked()).toBe(true);
-            blocking.visible.value = false;
-            await flush();
-            expect(pageLocked()).toBe(false);
-
-            await blocking.open();
-            await modal.open();
-            blocking.visible.value = false;
-            await flush();
-            expect(pageLocked()).toBe(true);
-            modal.visible.value = false;
-            await flush();
-            expect(pageLocked()).toBe(false);
-        });
-    });
-
     describe('fix round 1', () => {
         it('forgets a mask press that the browser cancelled, so a later press inside does not close', async () => {
             const { open, overlay, content, visible } = setup({ dismissableMask: true });
@@ -515,6 +257,39 @@ describe('Dialog', () => {
             close.dispatchEvent(backTab);
             expect(backTab.defaultPrevented).toBe(false);
             expect(document.activeElement).toBe(close);
+        });
+
+        it('lets Tab and Shift+Tab leave a non-modal dialog from its focused container', async () => {
+            const { open, content } = setup({ modal: false }, footerSave);
+            await open();
+            content()!.focus();
+            expect(document.activeElement).toBe(content());
+            for (const shiftKey of [false, true]) {
+                const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey, bubbles: true, cancelable: true });
+                content()!.dispatchEvent(tab);
+                expect(tab.defaultPrevented).toBe(false);
+            }
+        });
+
+        // Reka's FocusScope holds focus on a container with nothing tabbable inside; PrimeVue's non-modal dialog does not.
+        it('lets Tab and Shift+Tab leave a non-modal dialog that has nothing tabbable', async () => {
+            const { open, content } = setup({ modal: false, closable: false }, { default: () => h('p', 'Text') });
+            await open();
+            expect(document.activeElement).toBe(content());
+            for (const shiftKey of [false, true]) {
+                const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey, bubbles: true, cancelable: true });
+                content()!.dispatchEvent(tab);
+                expect(tab.defaultPrevented).toBe(false);
+            }
+        });
+
+        it('keeps focus in a modal dialog that has nothing tabbable', async () => {
+            const { open, content } = setup({ modal: true, closable: false }, { default: () => h('p', 'Text') });
+            await open();
+            expect(document.activeElement).toBe(content());
+            const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
+            content()!.dispatchEvent(tab);
+            expect(tab.defaultPrevented).toBe(true);
         });
 
         it('still wraps Tab inside a modal dialog', async () => {
