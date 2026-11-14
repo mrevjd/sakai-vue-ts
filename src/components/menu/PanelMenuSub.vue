@@ -1,15 +1,19 @@
 <script setup lang="ts">
+    import type { Slots } from 'vue';
     import { IconAngleDown, IconAngleRight } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
-    import { isVisible, runCommand } from './model';
+    import { ICON_CLASS, isVisible, runCommand } from './model';
     import type { ProcessedMenuItem } from './processed';
+    import { actionProps, ITEM_ICON_PROPS, ITEM_LABEL_PROPS, SUBMENU_ICON_PROPS } from './slotProps';
 
     // One level of PrimeVue's PanelMenuSub. It only renders and reports; PanelMenuList owns the open path and focus.
+    // `templates` are the PanelMenu's slots, handed down every level as PrimeVue does; with an `item` slot the
+    // slot draws inside a wrapper that keeps the handlers (PrimeVue's item content element).
     defineOptions({ name: 'PanelMenuSub' });
     // `tabindex` defaults to -1 as PrimeVue's does, so nested groups render tabindex="-1": focusable by a click on
     // their padding, never a Tab stop.
-    const props = withDefaults(defineProps<{ panelId: string; focusedItemId?: string | null; items: ProcessedMenuItem[]; level: number; activeItemPath: ProcessedMenuItem[]; tabindex?: number }>(), {
+    const props = withDefaults(defineProps<{ panelId: string; focusedItemId?: string | null; items: ProcessedMenuItem[]; level: number; activeItemPath: ProcessedMenuItem[]; templates: Slots; tabindex?: number }>(), {
         focusedItemId: null,
         tabindex: -1
     });
@@ -32,7 +36,10 @@
         if (!p.item.disabled) emit('itemMousemove', { originalEvent: event, processedItem: p });
     }
 
-    const itemClass = 'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted data-[focused=true]:bg-muted focus-visible:outline-none disabled:opacity-50';
+    const stateClass = 'rounded-md hover:bg-muted data-[focused=true]:bg-muted focus-visible:outline-none disabled:opacity-50';
+    const layoutClass = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm';
+    const itemClass = cn(layoutClass, stateClass);
+    const slotProps = (p: ProcessedMenuItem) => ({ action: actionProps(cn(layoutClass, isGroup(p) && 'justify-between')), icon: ITEM_ICON_PROPS, label: ITEM_LABEL_PROPS, submenuicon: SUBMENU_ICON_PROPS });
 </script>
 
 <template>
@@ -51,8 +58,18 @@
                 :aria-disabled="p.item.disabled || undefined"
                 :data-focused="isFocused(p)"
             >
+                <div
+                    v-if="props.templates.item"
+                    :data-focused="isFocused(p)"
+                    :class="cn(stateClass, p.item.disabled && 'pointer-events-none opacity-50', p.item.class)"
+                    data-slot="panel-menu-item"
+                    @click="onItemClick($event, p)"
+                    @mousemove="onItemMouseMove($event, p)"
+                >
+                    <component :is="props.templates.item" :item="p.item" :root="false" :active="isActive(p)" :hasSubmenu="isGroup(p)" :label="p.item.label" :props="slotProps(p)" />
+                </div>
                 <button
-                    v-if="isGroup(p)"
+                    v-else-if="isGroup(p)"
                     type="button"
                     tabindex="-1"
                     :disabled="p.item.disabled"
@@ -62,11 +79,20 @@
                     @click="onItemClick($event, p)"
                     @mousemove="onItemMouseMove($event, p)"
                 >
-                    <MenuItemContent :item="p.item" label-only />
-                    <IconAngleDown v-if="isActive(p)" class="size-4 shrink-0" />
-                    <IconAngleRight v-else class="size-4 shrink-0" />
+                    <MenuItemContent :item="p.item" label-only>
+                        <template v-if="props.templates.itemicon" #icon="iconProps">
+                            <component :is="props.templates.itemicon" v-bind="iconProps" />
+                        </template>
+                    </MenuItemContent>
+                    <component :is="props.templates.submenuicon" v-if="props.templates.submenuicon" :class="ICON_CLASS" :active="isActive(p)" />
+                    <IconAngleDown v-else-if="isActive(p)" v-bind="SUBMENU_ICON_PROPS" />
+                    <IconAngleRight v-else v-bind="SUBMENU_ICON_PROPS" />
                 </button>
-                <MenuItemContent v-else :item="p.item" tabindex="-1" :data-focused="isFocused(p)" :class="itemClass" data-slot="panel-menu-item" @click="onItemClick($event, p)" @mousemove="onItemMouseMove($event, p)" />
+                <MenuItemContent v-else :item="p.item" tabindex="-1" :data-focused="isFocused(p)" :class="itemClass" data-slot="panel-menu-item" @click="onItemClick($event, p)" @mousemove="onItemMouseMove($event, p)">
+                    <template v-if="props.templates.itemicon" #icon="iconProps">
+                        <component :is="props.templates.itemicon" v-bind="iconProps" />
+                    </template>
+                </MenuItemContent>
                 <!-- v-show, as in PrimeVue, so a closed group keeps the state of the groups open inside it. -->
                 <PanelMenuSub
                     v-if="isGroup(p)"
@@ -78,6 +104,7 @@
                     :items="p.items"
                     :level="props.level + 1"
                     :active-item-path="props.activeItemPath"
+                    :templates="props.templates"
                     @item-toggle="emit('itemToggle', $event)"
                     @item-mousemove="emit('itemMousemove', $event)"
                 />

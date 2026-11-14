@@ -1,14 +1,15 @@
 <script setup lang="ts">
-    import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+    import { computed, onBeforeUnmount, ref, shallowRef, watch, type Slots } from 'vue';
     import PanelMenuSub from './PanelMenuSub.vue';
     import { isVisible, type MenuModelItem } from './model';
     import { createProcessedItems, isPrintableCharacter, type PanelHeaderFocusEvent, type ProcessedMenuItem } from './processed';
+    import { activationTarget } from './slotProps';
 
     // The tree inside one PrimeVue PanelMenu panel (panelmenu/index.mjs, PanelMenuList), ported as is: not a tab
     // stop itself (the panel header's ArrowDown enters it), driven through aria-activedescendant, one open group per
     // level, and keys past either end handing focus back to the panel headers. Under `expandedKeys` the open
     // groups come from the keys and a click asks for new ones (itemToggle) instead of opening anything.
-    const props = withDefaults(defineProps<{ panelId: string; items: MenuModelItem[]; expandedKeys?: Record<string, boolean> | null }>(), { expandedKeys: null });
+    const props = withDefaults(defineProps<{ panelId: string; items: MenuModelItem[]; templates: Slots; expandedKeys?: Record<string, boolean> | null }>(), { expandedKeys: null });
     const emit = defineEmits<{ headerFocus: [event: PanelHeaderFocusEvent]; itemToggle: [event: { item: MenuModelItem; expanded: boolean }] }>();
 
     const treeRef = ref<InstanceType<typeof PanelMenuSub> | null>(null);
@@ -109,7 +110,8 @@
         const id = focusedItemId.value;
         if (!focusedItem.value || !id) return;
         const element = tree()?.querySelector<HTMLElement>(`li[id="${id}"]`);
-        const action = element?.querySelector<HTMLElement>(':scope > [data-slot=panel-menu-item]');
+        // The item's own element (or the slot wrapper's bound action), never one inside its nested group.
+        const action = activationTarget(element?.querySelector<HTMLElement>(':scope > [data-slot=panel-menu-item]'));
         (action ?? element)?.click();
     }
 
@@ -234,6 +236,7 @@
         :items="processedItems"
         :level="0"
         :active-item-path="activeItemPath"
+        :templates="props.templates"
         @focus="onFocus"
         @blur="onBlur"
         @keydown="onKeyDown"

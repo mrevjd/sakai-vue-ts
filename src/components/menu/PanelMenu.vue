@@ -1,11 +1,13 @@
 <script setup lang="ts">
-    import { ref, shallowRef, useId } from 'vue';
+    import { ref, shallowRef, useSlots } from 'vue';
     import { IconAngleDown, IconAngleRight } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
     import PanelMenuList from './PanelMenuList.vue';
     import { isVisible, runCommand, type MenuModelItem } from './model';
     import type { PanelHeaderFocusEvent } from './processed';
+    import { ITEM_ICON_PROPS, ITEM_LABEL_PROPS } from './slotProps';
+    import { useMenuId } from './useMenuId';
 
     // PrimeVue 4.5.5's PanelMenu (panelmenu/index.mjs): an accordion by default, where opening one root panel closes
     // the open one, and `multiple` lets several stay open. Each enabled header is a tab stop with ArrowUp, ArrowDown,
@@ -25,13 +27,14 @@
         'panel-close': [event: { originalEvent: Event; item: MenuModelItem }];
     }>();
 
-    const menuId = useId();
+    const menuId = useMenuId();
+    const slots = useSlots();
     const root = ref<HTMLElement | null>(null);
     // shallowRef keeps the model's own objects, so the identity checks below compare like with like.
     const activeItem = shallowRef<MenuModelItem | null>(null);
     const activeItems = shallowRef<MenuModelItem[]>([]);
 
-    const panelId = (index: number) => `${menuId}_${index}`;
+    const panelId = (index: number) => `${menuId.value}_${index}`;
     const headerId = (index: number) => `${panelId(index)}_header`;
     const contentId = (index: number) => `${panelId(index)}_content`;
     // PrimeVue returns the expandedKeys entry as it is, so an unlisted key is `undefined`, not `false`.
@@ -60,7 +63,7 @@
         else emit('panel-open', { originalEvent: event, item });
     }
 
-    function onHeaderClick(event: MouseEvent, item: MenuModelItem): void {
+    function onHeaderClick(event: Event, item: MenuModelItem): void {
         if (item.disabled) {
             event.preventDefault();
             return;
@@ -106,7 +109,7 @@
         updateFocusedHeader(event.tree, event.focusOnNext, event.selfCheck);
     }
 
-    function onHeaderKeyDown(event: KeyboardEvent): void {
+    function onHeaderKeyDown(event: KeyboardEvent, item: MenuModelItem): void {
         const header = event.currentTarget as HTMLElement;
         switch (event.code) {
             case 'ArrowDown': {
@@ -135,12 +138,16 @@
             case 'NumpadEnter':
             case 'Space':
                 // Default prevented first, so a button's own Enter or Space activation does not click a second time.
+                // A slotted header has no link of its own to click, so it toggles directly, as PrimeVue's does.
                 event.preventDefault();
-                header.click();
+                if (slots.item) onHeaderClick(event, item);
+                else header.click();
                 break;
         }
     }
 
+    // PrimeVue hands a root header's item slot only the icon and label bundles: the header itself is the action.
+    const headerSlotProps = { icon: ITEM_ICON_PROPS, label: ITEM_LABEL_PROPS };
     const headerClass = 'flex w-full items-center gap-2 rounded-lg px-4 py-3 text-left text-sm font-semibold hover:bg-muted focus-visible:outline-none disabled:opacity-50';
 </script>
 
@@ -148,9 +155,28 @@
     <div :id="menuId" ref="root" :class="cn('flex flex-col gap-2', props.class)" data-slot="panel-menu">
         <template v-for="(item, index) in props.model" :key="panelId(index)">
             <div v-if="isVisible(item)" class="rounded-lg border border-border bg-card" data-slot="panel-menu-panel">
+                <!-- With an item slot the header is PrimeVue's own <div role="button">, holding the handlers, and the slot draws inside it. -->
+                <div
+                    v-if="slots.item"
+                    :id="headerId(index)"
+                    role="button"
+                    :tabindex="item.disabled ? -1 : props.tabindex"
+                    :aria-label="item.label"
+                    :aria-expanded="isItemActive(item)"
+                    :aria-controls="item.items ? contentId(index) : undefined"
+                    :aria-disabled="item.disabled || undefined"
+                    :data-active="isItemActive(item)"
+                    :data-disabled="!!item.disabled"
+                    :class="cn(headerClass, 'cursor-pointer', item.disabled && 'pointer-events-none opacity-50')"
+                    data-slot="panel-menu-header"
+                    @click="onHeaderClick($event, item)"
+                    @keydown="onHeaderKeyDown($event, item)"
+                >
+                    <slot name="item" :item="item" :root="true" :active="isItemActive(item)" :hasSubmenu="!!item.items" :label="item.label" :props="headerSlotProps" />
+                </div>
                 <!-- A group header is the toggle, as in PrimeVue: its to/url are ignored and its command runs once per click. -->
                 <button
-                    v-if="item.items"
+                    v-else-if="item.items"
                     :id="headerId(index)"
                     type="button"
                     :aria-expanded="isItemActive(item)"
@@ -163,12 +189,16 @@
                     :class="cn(headerClass, 'justify-between')"
                     data-slot="panel-menu-header"
                     @click="onHeaderClick($event, item)"
-                    @keydown="onHeaderKeyDown"
+                    @keydown="onHeaderKeyDown($event, item)"
                     @keyup="onHeaderKeyUp"
                 >
-                    <MenuItemContent :item="item" label-only />
-                    <IconAngleDown v-if="isItemActive(item)" class="size-4 shrink-0" />
-                    <IconAngleRight v-else class="size-4 shrink-0" />
+                    <MenuItemContent :item="item" label-only>
+                        <template v-if="slots.headericon" #icon="iconProps"><slot name="headericon" v-bind="iconProps" /></template>
+                    </MenuItemContent>
+                    <slot name="submenuicon" :active="isItemActive(item)">
+                        <IconAngleDown v-if="isItemActive(item)" class="size-4 shrink-0" />
+                        <IconAngleRight v-else class="size-4 shrink-0" />
+                    </slot>
                 </button>
                 <MenuItemContent
                     v-else
@@ -180,12 +210,14 @@
                     :class="headerClass"
                     data-slot="panel-menu-header"
                     @click="onHeaderClick($event, item)"
-                    @keydown="onHeaderKeyDown"
+                    @keydown="onHeaderKeyDown($event, item)"
                     @keyup="onHeaderKeyUp"
-                />
+                >
+                    <template v-if="slots.headericon" #icon="iconProps"><slot name="headericon" v-bind="iconProps" /></template>
+                </MenuItemContent>
                 <!-- v-show, as in PrimeVue, so a closed panel keeps the groups open inside it. -->
                 <div v-if="item.items" v-show="isItemActive(item)" :id="contentId(index)" role="region" :aria-labelledby="headerId(index)" class="border-t border-border p-1" data-slot="panel-menu-content">
-                    <PanelMenuList :panel-id="panelId(index)" :items="item.items" :expanded-keys="props.expandedKeys" @item-toggle="changeExpandedKeys" @header-focus="onTreeHeaderFocus" />
+                    <PanelMenuList :panel-id="panelId(index)" :items="item.items" :templates="slots" :expanded-keys="props.expandedKeys" @item-toggle="changeExpandedKeys" @header-focus="onTreeHeaderFocus" />
                 </div>
             </div>
         </template>
