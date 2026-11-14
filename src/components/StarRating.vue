@@ -29,7 +29,7 @@
 
     function select(value: number): void {
         if (inert.value) return;
-        // Clicking the current value again clears the rating; PrimeVue keeps it, so this is the one documented difference.
+        // Clicking the current value again clears the rating, as PrimeVue's onOptionSelect does.
         model.value = model.value === value ? null : value;
     }
 
