@@ -4,7 +4,7 @@
     import MultiSelect from '@/components/MultiSelect.vue';
     import StarRating from '@/components/StarRating.vue';
     import ToggleButton from '@/components/ToggleButton.vue';
-    import { createColumns, DataTable, type DataTableColumn } from '@/components/data-table';
+    import { createColumns, DataTable, type DataTableColumn, type InitialColumnFilter } from '@/components/data-table';
     import { Badge, type BadgeVariants } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
     import { Checkbox } from '@/components/ui/checkbox';
@@ -36,6 +36,8 @@
     // The original starts this at null and only ever sets it false, so the table never shows its loading text.
     const loading1 = ref<boolean>(false);
     const globalFilter = ref('');
+    // The original's initFilters1 starts Activity on an applied 0 to 100 range, and its Clear button restores it.
+    const initialFilters: InitialColumnFilter[] = [{ id: 'activity', value: { matchMode: 'between', value: [0, 100] } }];
     const balanceFrozen = ref(false);
 
     const statuses = ['unqualified', 'qualified', 'new', 'negotiation', 'renewal', 'proposal'];
@@ -260,6 +262,7 @@
             ref="table"
             v-model:global-filter="globalFilter"
             :columns="filterColumns"
+            :initial-filters="initialFilters"
             :data="customers1"
             row-key="id"
             paginator

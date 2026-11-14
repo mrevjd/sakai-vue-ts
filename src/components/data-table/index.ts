@@ -3,6 +3,7 @@ import type { DataTableFeatures } from './features';
 
 export { default as DataTable } from './DataTable.vue';
 export { features, type DataTableFeatures } from './features';
+export type { InitialColumnFilter } from './filterDrafts';
 export type { ColumnFilterValue, ConstraintFilterValue, DataTableColumnFilter, DataTableColumnMeta, FilterOperator, MatchMode, MatchModeFilterValue } from './filters';
 export { DEFAULT_MATCH_MODES, MATCH_MODE_LABELS, isBlank, isEmpty, matchModeFilter, matchModeFns } from './filters';
 

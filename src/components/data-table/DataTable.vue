@@ -13,7 +13,8 @@
     import { isClickable, onSelectionRowKeydown, onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
     import { shiftSpaceSelection, type SingleSelection } from './singleSelection';
     import { features, type DataTableFeatures } from './features';
-    import type { DataTableColumnMeta } from './filters';
+    import { cloneFilterValue, useFilterDrafts, type InitialColumnFilter } from './filterDrafts';
+    import type { DataTableColumnFilter, DataTableColumnMeta } from './filters';
 
     const props = withDefaults(
         defineProps<{
@@ -36,6 +37,8 @@
             expandable?: boolean;
             groupBy?: string;
             initialSorting?: SortingState;
+            /** Filters applied on first paint, which clearFilters() restores, as PrimeVue's filters model starts from them. */
+            initialFilters?: InitialColumnFilter[];
             class?: HTMLAttributes['class'];
         }>(),
         {
@@ -54,6 +57,7 @@
             expandable: false,
             groupBy: undefined,
             initialSorting: () => [],
+            initialFilters: () => [],
             class: undefined
         }
     );
@@ -66,7 +70,10 @@
     const filterSlotNames = computed(() => Object.keys(slots).filter((name) => name.startsWith('filter-')));
 
     const sorting = ref<SortingState>(props.initialSorting);
-    const columnFilters = ref<ColumnFiltersState>([]);
+    const columnFilters = ref<ColumnFiltersState>(initialColumnFilters());
+    function initialColumnFilters(): ColumnFiltersState {
+        return props.initialFilters.map(({ id, value }) => ({ id, value: cloneFilterValue(value) }));
+    }
     const rowSelection = ref<RowSelectionState>({});
     // With selectionMode single, rowSelection follows this copy of PrimeVue's selection prop (see singleSelection.ts).
     const singleSelection = ref<SingleSelection>(null);
@@ -173,6 +180,20 @@
         onRowSelectionChange: (updater) => apply(rowSelection, updater),
         onExpandedChange: (updater) => apply(expanded, updater),
         onPaginationChange: (updater) => apply(pagination, updater)
+    });
+
+    const filterDrafts = useFilterDrafts({
+        filters: () => {
+            const filters: Record<string, DataTableColumnFilter> = {};
+            for (const column of table.getAllLeafColumns()) {
+                const filter = (column.columnDef.meta as DataTableColumnMeta | undefined)?.filter;
+                if (filter) filters[column.id] = filter;
+            }
+            return filters;
+        },
+        applied: () => columnFilters.value,
+        commit: (next) => table.setColumnFilters(next),
+        resetOn: [() => columnFilters.value, globalFilter]
     });
 
     // A tree row's expander and depth indent belong in the first data column. The checkbox column is pinned to the
@@ -330,7 +351,7 @@
     }
 
     function clearFilters(): void {
-        table.resetColumnFilters();
+        columnFilters.value = initialColumnFilters();
         globalFilter.value = '';
     }
 
@@ -379,7 +400,7 @@
             <Table>
                 <TableHeader>
                     <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="hover:bg-transparent">
-                        <DataTableHeaderCell v-for="header in headerGroup.headers" :key="header.id" :header="header" :has-frozen="hasFrozen" @filter-apply="resetPage">
+                        <DataTableHeaderCell v-for="header in headerGroup.headers" :key="header.id" :header="header" :has-frozen="hasFrozen" :drafts="filterDrafts" @filter-apply="resetPage">
                             <template v-for="name in filterSlotNames" #[name]="scope"><slot :name="name" v-bind="scope" /></template>
                         </DataTableHeaderCell>
                     </TableRow>

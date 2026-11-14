@@ -1048,6 +1048,135 @@ describe('DataTable', () => {
         });
     });
 
+    // PrimeVue edits a table-wide copy of the filters (d_filters) and re-copies it only when the filters prop
+    // changes; Apply and Clear in any menu emit the whole copy.
+    describe('filter drafts', () => {
+        function nameInput(): HTMLInputElement {
+            return document.body.querySelector<HTMLInputElement>('[data-slot=data-table-filter-value]')!;
+        }
+
+        async function type(value: string): Promise<void> {
+            nameInput().value = value;
+            nameInput().dispatchEvent(new Event('input'));
+            await nextTick();
+        }
+
+        async function escape(): Promise<void> {
+            keydown(document.activeElement ?? document.body, 'Escape');
+            await settle();
+        }
+
+        function menuOpen(): boolean {
+            return document.body.querySelector('[data-slot=data-table-filter-menu]') !== null;
+        }
+
+        it('keeps a typed but unapplied value when the menu closes with Escape and reopens', async () => {
+            const wrapper = make({ paginator: false }, {}, { attachTo: document.body });
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            nameInput().focus();
+            await type('ch');
+            await escape();
+            expect(menuOpen()).toBe(false);
+            expect(wrapper.findAll('tbody tr')).toHaveLength(5);
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            expect(nameInput().value).toBe('ch');
+            wrapper.unmount();
+        });
+
+        it('drops unapplied drafts when the global filter changes, as a filters prop change re-copies them', async () => {
+            const wrapper = make({ paginator: false }, {}, { attachTo: document.body });
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            nameInput().focus();
+            await type('ch');
+            await escape();
+            await wrapper.setProps({ globalFilter: 'e' });
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            expect(nameInput().value).toBe('');
+            wrapper.unmount();
+        });
+
+        it('applies the unapplied draft of another column together with the column whose Apply is pressed', async () => {
+            const wrapper = make({ paginator: false }, {}, { attachTo: document.body });
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            nameInput().focus();
+            await type('c');
+            await escape();
+            await wrapper.get('[aria-label="Filter Price"]').trigger('click');
+            nameInput().focus();
+            await type('1');
+            document.body.querySelector<HTMLButtonElement>('[data-slot=data-table-filter-apply]')!.click();
+            await nextTick();
+            // Price > 1 alone keeps every row; the Name draft "c" narrows it to cherry.
+            expect(wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())).toEqual(['cherry']);
+            expect(wrapper.get('[aria-label="Filter Name"]').attributes('data-active')).toBe('true');
+            wrapper.unmount();
+        });
+
+        it('keeps the operator and blank rules of an all-blank Apply for reopening, while filtering nothing', async () => {
+            const ruleColumns = helper.columns([helper.accessor('name', { header: 'Name', meta: { filter: { type: 'text', operator: 'and' } } })]);
+            const wrapper = mount(DataTable<Product>, { props: { columns: ruleColumns, data: products, rowKey: 'id' }, attachTo: document.body });
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            await pick(comboboxes('Match operator')[0]!, 'Match Any');
+            document.body.querySelector<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')!.click();
+            await nextTick();
+            document.body.querySelector<HTMLButtonElement>('[data-slot=data-table-filter-apply]')!.click();
+            await nextTick();
+            expect(wrapper.findAll('tbody tr')).toHaveLength(5);
+            expect(wrapper.get('[aria-label="Filter Name"]').attributes('data-active')).toBeUndefined();
+            // A global search re-copies the drafts from the applied model, which still holds both rules.
+            await wrapper.setProps({ globalFilter: 'a' });
+            await wrapper.setProps({ globalFilter: '' });
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            expect(comboboxes('Match operator')[0]!.textContent).toContain('Match Any');
+            expect(document.body.querySelectorAll('[data-slot=data-table-filter-rule]')).toHaveLength(2);
+            wrapper.unmount();
+        });
+    });
+
+    // TableDoc's initFilters1 starts Activity on an applied [0, 100] between filter and its Clear button restores it.
+    describe('initial filters', () => {
+        const rangeColumns = helper.columns([
+            helper.accessor('name', { header: 'Name', meta: { filter: { type: 'text' } } }),
+            helper.accessor('price', { header: 'Price', meta: { filter: { type: 'custom', matchModes: ['between'], showMatchModes: false } } })
+        ]);
+        const initialFilters = [{ id: 'price', value: { matchMode: 'between' as const, value: [3, 5] } }];
+
+        function mountRange() {
+            return mount(DataTable<Product>, {
+                props: { columns: rangeColumns, data: products, rowKey: 'id', initialFilters },
+                slots: { 'filter-price': `<template #filter-price="{ value }"><output data-testid="range">{{ JSON.stringify(value) }}</output></template>` },
+                attachTo: document.body
+            });
+        }
+
+        function names(wrapper: ReturnType<typeof mountRange>): string[] {
+            return wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text());
+        }
+
+        it('applies the initial filter on first paint, lights its icon and shows it in the menu', async () => {
+            const wrapper = mountRange();
+            expect(names(wrapper)).toEqual(['banana', 'apple', 'elder']);
+            expect(wrapper.get('[aria-label="Filter Price"]').attributes('data-active')).toBe('true');
+            await wrapper.get('[aria-label="Filter Price"]').trigger('click');
+            expect(document.body.querySelector('[data-testid=range]')!.textContent).toBe('[3,5]');
+            wrapper.unmount();
+        });
+
+        it('empties the filter from its menu Clear, and clearFilters restores the initial filter', async () => {
+            const wrapper = mountRange();
+            await wrapper.get('[aria-label="Filter Price"]').trigger('click');
+            document.body.querySelector<HTMLButtonElement>('[data-slot=data-table-filter-clear]')!.click();
+            await nextTick();
+            expect(names(wrapper)).toHaveLength(5);
+            expect(wrapper.get('[aria-label="Filter Price"]').attributes('data-active')).toBeUndefined();
+            (wrapper.vm as unknown as Exposed).clearFilters();
+            await nextTick();
+            expect(names(wrapper)).toEqual(['banana', 'apple', 'elder']);
+            expect(wrapper.get('[aria-label="Filter Price"]').attributes('data-active')).toBe('true');
+            wrapper.unmount();
+        });
+    });
+
     it('replaces a column menu Clear and Apply through filter-clear and filter-apply slots', async () => {
         const wrapper = mount(DataTable<Product>, {
             props: { columns, data: products, rowKey: 'id' },

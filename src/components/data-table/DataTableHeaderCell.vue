@@ -7,6 +7,7 @@
     import { cn } from '@/lib/utils';
     import DataTableFilterMenu from './DataTableFilterMenu.vue';
     import type { DataTableFeatures } from './features';
+    import type { FilterDrafts } from './filterDrafts';
     import type { DataTableColumnMeta } from './filters';
     import { pinStyle, pinnedSide } from './pinning';
     import { isClickable } from './rowKeys';
@@ -14,6 +15,7 @@
     const props = defineProps<{
         header: Header<DataTableFeatures, TData, unknown>;
         hasFrozen: boolean;
+        drafts: FilterDrafts;
     }>();
     // PrimeVue's filter-apply, raised by a menu's Apply or Clear.
     const emit = defineEmits<{ 'filter-apply': [] }>();
@@ -73,7 +75,7 @@
                 <IconArrowDown v-else-if="column.getIsSorted() === 'desc'" class="size-4" />
                 <IconSort v-else class="size-4 opacity-50" />
             </span>
-            <DataTableFilterMenu v-if="filter" :column="column" :filter="filter" :label="label" @apply="emit('filter-apply')">
+            <DataTableFilterMenu v-if="filter" :column="column" :filter="filter" :label="label" :drafts="props.drafts" @apply="emit('filter-apply')">
                 <template v-if="slots[`filter-${column.id}`]" #default="scope">
                     <slot :name="`filter-${column.id}`" v-bind="scope" />
                 </template>
