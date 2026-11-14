@@ -8,7 +8,7 @@
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
-    import { NumberField, NumberFieldContent, NumberFieldDecrement, NumberFieldIncrement, NumberFieldInput } from '@/components/ui/number-field';
+    import { NumberField, NumberFieldContent, NumberFieldInput } from '@/components/ui/number-field';
     import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
     import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { Textarea } from '@/components/ui/textarea';
@@ -18,7 +18,8 @@
     import type { Product } from '@/service/types';
     import { formatCurrency } from '@/utils/currency';
 
-    type Row = Product & Record<string, unknown>;
+    // A created product holds what the dialog set plus the four fields the original assigns, so the rest may be unset.
+    type Row = Partial<Product> & Pick<Product, 'id' | 'code' | 'image' | 'inventoryStatus'> & Record<string, unknown>;
     type Draft = Partial<Product>;
 
     const toast = useToast();
@@ -64,7 +65,8 @@
             header: 'Image',
             cell: ({ row }) => h('img', { src: `https://primefaces.org/cdn/primevue/images/product/${row.original.image}`, alt: row.original.image, class: 'rounded', style: 'width: 64px' })
         }),
-        helper.accessor('price', { header: 'Price', cell: (ctx) => formatCurrency(ctx.getValue()), meta: minWidth('min-w-32') }),
+        // The original's formatCurrency returns nothing for any falsy price, so 0 shows a blank cell, not $0.00.
+        helper.accessor('price', { header: 'Price', cell: (ctx) => (ctx.getValue() ? formatCurrency(ctx.getValue()) : ''), meta: minWidth('min-w-32') }),
         helper.accessor('category', { header: 'Category', meta: minWidth('min-w-40') }),
         helper.accessor('rating', { header: 'Reviews', cell: (ctx) => h(StarRating, { modelValue: ctx.getValue(), readonly: true }), meta: minWidth('min-w-48') }),
         helper.accessor('inventoryStatus', { header: 'Status', cell: (ctx) => h(Badge, { variant: statusVariant(ctx.getValue()) }, () => ctx.getValue()), meta: minWidth('min-w-48') }),
@@ -106,18 +108,9 @@
             products.value = products.value.map((item) => (item.id === product.value.id ? ({ ...item, ...product.value } as Row) : item));
             toast.add({ severity: 'success', summary: 'Successful', detail: 'Product Updated', life: 3000 });
         } else {
-            const created: Row = {
-                id: createId(),
-                code: createId(),
-                name: product.value.name,
-                description: product.value.description ?? '',
-                image: 'product-placeholder.svg',
-                price: product.value.price ?? 0,
-                category: product.value.category ?? categories[0]!,
-                quantity: product.value.quantity ?? 0,
-                inventoryStatus: product.value.inventoryStatus ?? 'INSTOCK',
-                rating: product.value.rating ?? 0
-            };
+            // The original adds the draft as it stands with only id, code, image and status set, so a category, price
+            // or quantity nobody chose stays unset.
+            const created: Row = { ...product.value, id: createId(), code: createId(), image: 'product-placeholder.svg', inventoryStatus: product.value.inventoryStatus ?? 'INSTOCK' };
             products.value = [...products.value, created];
             toast.add({ severity: 'success', summary: 'Successful', detail: 'Product Created', life: 3000 });
         }
@@ -125,14 +118,14 @@
         product.value = {};
     }
 
-    function editProduct(item: Product): void {
+    function editProduct(item: Row): void {
         product.value = { ...item };
         productDialog.value = true;
     }
 
     // The original confirms deletes with two plain Dialogs rather than the confirmation service, which is what lets
     // the message bold the product name and gives each its own buttons.
-    function confirmDeleteProduct(item: Product): void {
+    function confirmDeleteProduct(item: Row): void {
         product.value = item;
         deleteProductDialog.value = true;
     }
@@ -234,21 +227,18 @@
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <Label for="price" class="mb-3 block font-bold">Price</Label>
-                        <NumberField id="price" v-model="product.price" :min="0" :format-options="{ style: 'currency', currency: 'USD', currencyDisplay: 'symbol' }">
+                        <!-- InputNumber as the original uses it: no buttons (showButtons is off), no min, the value left-aligned. -->
+                        <NumberField id="price" v-model="product.price" :format-options="{ style: 'currency', currency: 'USD', currencyDisplay: 'symbol' }">
                             <NumberFieldContent>
-                                <NumberFieldDecrement />
-                                <NumberFieldInput />
-                                <NumberFieldIncrement />
+                                <NumberFieldInput class="text-left" />
                             </NumberFieldContent>
                         </NumberField>
                     </div>
                     <div>
                         <Label for="quantity" class="mb-3 block font-bold">Quantity</Label>
-                        <NumberField id="quantity" v-model="product.quantity" :min="0" :step="1" :format-options="{ maximumFractionDigits: 0 }">
+                        <NumberField id="quantity" v-model="product.quantity" :step="1" :format-options="{ maximumFractionDigits: 0 }">
                             <NumberFieldContent>
-                                <NumberFieldDecrement />
-                                <NumberFieldInput />
-                                <NumberFieldIncrement />
+                                <NumberFieldInput class="text-left" />
                             </NumberFieldContent>
                         </NumberField>
                     </div>
