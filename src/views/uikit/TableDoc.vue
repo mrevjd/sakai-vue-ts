@@ -2,6 +2,7 @@
     import { computed, h, onBeforeMount, ref } from 'vue';
     import DatePicker from '@/components/DatePicker.vue';
     import MultiSelect from '@/components/MultiSelect.vue';
+    import SelectClear from '@/components/SelectClear.vue';
     import StarRating from '@/components/StarRating.vue';
     import ToggleButton from '@/components/ToggleButton.vue';
     import { createColumns, DataTable, type DataTableColumn, type InitialColumnFilter } from '@/components/data-table';
@@ -306,9 +307,13 @@
                     </NumberFieldContent>
                 </NumberField>
             </template>
+            <!-- The original's showClear: the X unsets the value (PrimeVue sets null) and leaves the match mode. -->
             <template #filter-status="{ value, setValue }">
                 <Select :model-value="asString(value)" @update:model-value="setValue">
-                    <SelectTrigger class="w-full"><SelectValue placeholder="Select One" /></SelectTrigger>
+                    <SelectTrigger class="w-full">
+                        <SelectValue placeholder="Select One" />
+                        <SelectClear v-if="value != null" @clear="setValue(null)" />
+                    </SelectTrigger>
                     <SelectContent>
                         <SelectItem v-for="status in statuses" :key="status" :value="status">
                             <Badge :variant="statusVariant(status)">{{ status }}</Badge>
@@ -325,11 +330,10 @@
                     </div>
                 </div>
             </template>
+            <!-- Two root nodes, as on the original, so the rule's flex column puts the label above the checkbox. -->
             <template #filter-verified="{ value, setValue }">
-                <div class="flex items-center gap-2">
-                    <Label for="verified-filter" class="font-bold">Verified</Label>
-                    <Checkbox id="verified-filter" :model-value="asCheckState(value)" @update:model-value="setValue" />
-                </div>
+                <Label for="verified-filter" class="font-bold">Verified</Label>
+                <Checkbox id="verified-filter" :model-value="asCheckState(value)" @update:model-value="setValue" />
             </template>
             <template #filter-clear-country="{ clear }">
                 <Button variant="secondary" size="icon" type="button" aria-label="Clear" @click="clear()"><IconTimes /></Button>
