@@ -2,8 +2,8 @@
     import type { Slots } from 'vue';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
-    import type { MenuModelItem } from './model';
-    import { actionProps, ITEM_ICON_PROPS, ITEM_LABEL_PROPS, type MenuItemEvent } from './slotProps';
+    import { itemLabel, isDisabled, type MenuModelItem } from './model';
+    import { actionProps, itemIconProps, itemLabelProps, type MenuItemEvent } from './slotProps';
 
     // PrimeVue's Menuitem: one item of a Menu. MenuItemContent is the menuitem element itself by default; with an
     // `item` slot, a wrapper takes the menuitem role, the ids and the handlers (PrimeVue's item content element) and
@@ -14,24 +14,24 @@
 
     const stateClass = 'cursor-pointer rounded-md hover:bg-muted data-[focused=true]:bg-muted focus-visible:outline-none';
     const layoutClass = 'flex w-full items-center gap-2 px-3 py-2 text-sm';
-    const slotProps = () => ({ action: actionProps(layoutClass), icon: ITEM_ICON_PROPS, label: ITEM_LABEL_PROPS });
+    const slotProps = () => ({ action: actionProps(layoutClass), icon: itemIconProps(), label: itemLabelProps() });
 </script>
 
 <template>
-    <li role="none">
+    <li role="none" :style="props.item.style">
         <div
             v-if="props.templates.item"
             :id="props.id"
             role="menuitem"
-            :aria-label="props.item.label"
-            :aria-disabled="props.item.disabled || undefined"
+            :aria-label="itemLabel(props.item)"
+            :aria-disabled="isDisabled(props.item) || undefined"
             :data-focused="props.focusedOptionId === props.id"
-            :data-disabled="!!props.item.disabled"
-            :class="cn(stateClass, props.item.disabled && 'pointer-events-none opacity-50', props.item.class)"
+            :data-disabled="!!isDisabled(props.item)"
+            :class="cn(stateClass, isDisabled(props.item) && 'pointer-events-none opacity-50', props.item.class)"
             @click="emit('itemClick', { originalEvent: $event, item: props.item, id: props.id })"
             @mousemove="emit('itemMousemove', { originalEvent: $event, item: props.item, id: props.id })"
         >
-            <component :is="props.templates.item" :item="props.item" :label="props.item.label" :props="slotProps()" />
+            <component :is="props.templates.item" :item="props.item" :label="itemLabel(props.item)" :props="slotProps()" />
         </div>
         <MenuItemContent
             v-else
@@ -39,7 +39,7 @@
             :item="props.item"
             role="menuitem"
             tabindex="-1"
-            :data-disabled="!!props.item.disabled"
+            :data-disabled="!!isDisabled(props.item)"
             :data-focused="props.focusedOptionId === props.id"
             :class="cn(stateClass, 'px-3 py-2 text-sm')"
             @click="emit('itemClick', { originalEvent: $event, item: props.item, id: props.id })"

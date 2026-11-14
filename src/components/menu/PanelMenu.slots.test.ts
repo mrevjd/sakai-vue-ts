@@ -1,6 +1,6 @@
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 import { tracked, unmountTracked } from '@/test/tracked';
 import PanelMenu from './PanelMenu.vue';
 import type { MenuModelItem } from './model';
@@ -119,5 +119,23 @@ describe('PanelMenu icon slots', () => {
         expect(wrapper.get('[data-slot=panel-menu]').attributes('id')).toBe('nav');
         expect(wrapper.findAll('[data-slot=panel-menu-header]').map((h) => h.attributes('id'))).toEqual(['nav_0_header', 'nav_1_header']);
         expect(wrapper.get('[role=tree]').attributes('id')).toBe('nav_0_list');
+    });
+
+    it('hands every header and tree item slot its own attribute bundles', () => {
+        const seen: { root: boolean; props: Record<string, object> }[] = [];
+        const wrapper = setup({
+            item: ((slotProps: { root: boolean; props: Record<string, object> }) => {
+                seen.push(slotProps);
+                return h('span');
+            }) as unknown as string
+        });
+        expect(wrapper.exists()).toBe(true);
+        const headers = seen.filter((s) => s.root).map((s) => s.props);
+        const items = seen.filter((s) => !s.root).map((s) => s.props);
+        expect(headers.length).toBeGreaterThan(1);
+        expect(items.length).toBeGreaterThan(1);
+        expect(headers[0]).not.toBe(headers[1]);
+        for (const key of ['icon', 'label']) expect(headers[0]![key]).not.toBe(headers[1]![key]);
+        for (const key of ['action', 'icon', 'label', 'submenuicon']) expect(items[0]![key]).not.toBe(items[1]![key]);
     });
 });

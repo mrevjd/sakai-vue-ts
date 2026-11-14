@@ -2,11 +2,12 @@
     import { ref, shallowRef, useSlots } from 'vue';
     import { IconAngleDown, IconAngleRight } from '@/components/icons';
     import { cn } from '@/lib/utils';
+    import { equals } from '@/utils/equals';
     import MenuItemContent from './MenuItemContent.vue';
     import PanelMenuList from './PanelMenuList.vue';
-    import { isVisible, runCommand, type MenuModelItem } from './model';
+    import { itemLabel, isDisabled, isVisible, itemStyle, resolve, runCommand, type MenuModelItem } from './model';
     import type { PanelHeaderFocusEvent } from './processed';
-    import { ITEM_ICON_PROPS, ITEM_LABEL_PROPS } from './slotProps';
+    import { itemIconProps, itemLabelProps } from './slotProps';
     import { useMenuId } from './useMenuId';
 
     // PrimeVue 4.5.5's PanelMenu (panelmenu/index.mjs): an accordion by default, where opening one root panel closes
@@ -30,7 +31,8 @@
     const menuId = useMenuId();
     const slots = useSlots();
     const root = ref<HTMLElement | null>(null);
-    // shallowRef keeps the model's own objects, so the identity checks below compare like with like.
+    // Compared with PrimeVue's deep `equals`, not by identity, so a model rebuilt with equal content keeps the open
+    // panels. shallowRef keeps the model's own objects rather than reactive copies of them.
     const activeItem = shallowRef<MenuModelItem | null>(null);
     const activeItems = shallowRef<MenuModelItem[]>([]);
 
@@ -40,12 +42,14 @@
     // PrimeVue returns the expandedKeys entry as it is, so an unlisted key is `undefined`, not `false`.
     function isItemActive(item: MenuModelItem): boolean | undefined {
         if (props.expandedKeys) return item.key === undefined ? undefined : props.expandedKeys[item.key];
-        return props.multiple ? activeItems.value.includes(item) : activeItem.value === item;
+        return props.multiple ? activeItems.value.some((active) => equals(item, active)) : equals(item, activeItem.value);
     }
 
     function changeExpandedKeys({ item, expanded = false }: { item: MenuModelItem; expanded?: boolean }): void {
         if (!props.expandedKeys) return;
         const keys = { ...props.expandedKeys };
+        // A kept departure: PrimeVue writes keys[item.key] even for an item with no key, storing keys['undefined'],
+        // which then reads as open for every keyless item at once. The port leaves keyless items out of the keys.
         if (item.key !== undefined) {
             if (expanded) keys[item.key] = true;
             else delete keys[item.key];
@@ -54,17 +58,17 @@
     }
 
     function changeActiveItem(event: Event, item: MenuModelItem): void {
-        if (item.disabled) return;
+        if (isDisabled(item)) return;
         const active = isItemActive(item);
-        activeItem.value = activeItem.value === item ? null : item;
-        if (props.multiple) activeItems.value = activeItems.value.includes(item) ? activeItems.value.filter((i) => i !== item) : [...activeItems.value, item];
+        activeItem.value = activeItem.value && equals(item, activeItem.value) ? null : item;
+        if (props.multiple) activeItems.value = activeItems.value.some((active) => equals(item, active)) ? activeItems.value.filter((active) => !equals(item, active)) : [...activeItems.value, item];
         changeExpandedKeys({ item, expanded: !active });
         if (active) emit('panel-close', { originalEvent: event, item });
         else emit('panel-open', { originalEvent: event, item });
     }
 
     function onHeaderClick(event: Event, item: MenuModelItem): void {
-        if (item.disabled) {
+        if (isDisabled(item)) {
             event.preventDefault();
             return;
         }
@@ -147,32 +151,32 @@
     }
 
     // PrimeVue hands a root header's item slot only the icon and label bundles: the header itself is the action.
-    const headerSlotProps = { icon: ITEM_ICON_PROPS, label: ITEM_LABEL_PROPS };
+    const headerSlotProps = () => ({ icon: itemIconProps(), label: itemLabelProps() });
     const headerClass = 'flex w-full items-center gap-2 rounded-lg px-4 py-3 text-left text-sm font-semibold hover:bg-muted focus-visible:outline-none disabled:opacity-50';
 </script>
 
 <template>
     <div :id="menuId" ref="root" :class="cn('flex flex-col gap-2', props.class)" data-slot="panel-menu">
         <template v-for="(item, index) in props.model" :key="panelId(index)">
-            <div v-if="isVisible(item)" class="rounded-lg border border-border bg-card" data-slot="panel-menu-panel">
+            <div v-if="isVisible(item)" class="rounded-lg border border-border bg-card" :style="itemStyle(item)" data-slot="panel-menu-panel">
                 <!-- With an item slot the header is PrimeVue's own <div role="button">, holding the handlers, and the slot draws inside it. -->
                 <div
                     v-if="slots.item"
                     :id="headerId(index)"
                     role="button"
-                    :tabindex="item.disabled ? -1 : props.tabindex"
-                    :aria-label="item.label"
+                    :tabindex="isDisabled(item) ? -1 : props.tabindex"
+                    :aria-label="itemLabel(item)"
                     :aria-expanded="isItemActive(item)"
                     :aria-controls="item.items ? contentId(index) : undefined"
-                    :aria-disabled="item.disabled || undefined"
+                    :aria-disabled="isDisabled(item) || undefined"
                     :data-active="isItemActive(item)"
-                    :data-disabled="!!item.disabled"
-                    :class="cn(headerClass, 'cursor-pointer', item.disabled && 'pointer-events-none opacity-50')"
+                    :data-disabled="!!isDisabled(item)"
+                    :class="cn(headerClass, 'cursor-pointer', isDisabled(item) && 'pointer-events-none opacity-50', resolve(item.headerClass))"
                     data-slot="panel-menu-header"
                     @click="onHeaderClick($event, item)"
                     @keydown="onHeaderKeyDown($event, item)"
                 >
-                    <slot name="item" :item="item" :root="true" :active="isItemActive(item)" :hasSubmenu="!!item.items" :label="item.label" :props="headerSlotProps" />
+                    <slot name="item" :item="item" :root="true" :active="isItemActive(item)" :hasSubmenu="!!item.items" :label="itemLabel(item)" :props="headerSlotProps()" />
                 </div>
                 <!-- A group header is the toggle, as in PrimeVue: its to/url are ignored and its command runs once per click. -->
                 <button
@@ -180,13 +184,13 @@
                     :id="headerId(index)"
                     type="button"
                     :aria-expanded="isItemActive(item)"
-                    :tabindex="item.disabled ? -1 : props.tabindex"
+                    :tabindex="isDisabled(item) ? -1 : props.tabindex"
                     :aria-controls="contentId(index)"
-                    :aria-disabled="item.disabled || undefined"
-                    :disabled="item.disabled"
+                    :aria-disabled="isDisabled(item) || undefined"
+                    :disabled="isDisabled(item)"
                     :data-active="isItemActive(item)"
-                    :data-disabled="!!item.disabled"
-                    :class="cn(headerClass, 'justify-between')"
+                    :data-disabled="!!isDisabled(item)"
+                    :class="cn(headerClass, 'justify-between', resolve(item.headerClass))"
                     data-slot="panel-menu-header"
                     @click="onHeaderClick($event, item)"
                     @keydown="onHeaderKeyDown($event, item)"
@@ -204,10 +208,10 @@
                     v-else
                     :id="headerId(index)"
                     :item="item"
-                    :tabindex="item.disabled ? -1 : props.tabindex"
+                    :tabindex="isDisabled(item) ? -1 : props.tabindex"
                     :data-active="isItemActive(item)"
-                    :data-disabled="!!item.disabled"
-                    :class="headerClass"
+                    :data-disabled="!!isDisabled(item)"
+                    :class="cn(headerClass, resolve(item.headerClass))"
                     data-slot="panel-menu-header"
                     @click="onHeaderClick($event, item)"
                     @keydown="onHeaderKeyDown($event, item)"

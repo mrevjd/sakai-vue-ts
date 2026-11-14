@@ -3,9 +3,9 @@
     import { IconAngleRight } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
-    import { ICON_CLASS, isVisible, runCommand } from './model';
+    import { itemLabel, isDisabled, ICON_CLASS, isVisible, itemStyle, runCommand } from './model';
     import type { ProcessedMenuItem, ProcessedMenuItemEvent } from './processed';
-    import { actionProps, ITEM_ICON_PROPS, ITEM_LABEL_PROPS, SUBMENU_ICON_PROPS } from './slotProps';
+    import { actionProps, itemIconProps, itemLabelProps, submenuIconProps } from './slotProps';
 
     // One level of PrimeVue's TieredMenuSub. It only renders and reports; TieredMenu owns the open path and focus.
     // `templates` are the TieredMenu's slots, handed down every level as PrimeVue does. With an `item` slot a
@@ -30,21 +30,21 @@
 
     // PrimeVue's disabled items take no pointer events (its `.p-disabled` rule), so they report nothing here.
     function onClick(event: Event, p: ProcessedMenuItem): void {
-        if (p.item.disabled) return;
+        if (isDisabled(p.item)) return;
         runCommand(p.item, event);
         emit('itemClick', { originalEvent: event, processedItem: p, isFocus: true });
     }
     function onMouseenter(event: Event, p: ProcessedMenuItem): void {
-        if (!p.item.disabled) emit('itemMouseenter', { originalEvent: event, processedItem: p });
+        if (!isDisabled(p.item)) emit('itemMouseenter', { originalEvent: event, processedItem: p });
     }
     function onMousemove(event: Event, p: ProcessedMenuItem): void {
-        if (!p.item.disabled) emit('itemMousemove', { originalEvent: event, processedItem: p });
+        if (!isDisabled(p.item)) emit('itemMousemove', { originalEvent: event, processedItem: p });
     }
 
     const stateClass = 'rounded-md hover:bg-muted data-[focused=true]:bg-muted focus-visible:outline-none disabled:opacity-50';
     const layoutClass = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm';
     const itemClass = cn(layoutClass, stateClass);
-    const slotProps = (p: ProcessedMenuItem) => ({ action: actionProps(cn(layoutClass, isGroup(p) && 'justify-between')), icon: ITEM_ICON_PROPS, label: ITEM_LABEL_PROPS, submenuicon: SUBMENU_ICON_PROPS });
+    const slotProps = (p: ProcessedMenuItem) => ({ action: actionProps(cn(layoutClass, isGroup(p) && 'justify-between')), icon: itemIconProps(), label: itemLabelProps(), submenuicon: submenuIconProps() });
 </script>
 
 <template>
@@ -54,26 +54,26 @@
         :data-slot="props.level === 0 ? 'tiered-menu-list' : 'tiered-menu-submenu'"
     >
         <template v-for="(p, index) in props.items" :key="itemId(p)">
-            <li v-if="isVisible(p.item) && !p.item.separator" role="none" class="relative">
+            <li v-if="isVisible(p.item) && !p.item.separator" role="none" class="relative" :style="itemStyle(p.item)">
                 <div
                     v-if="props.templates.item"
                     :id="itemId(p)"
                     role="menuitem"
-                    :aria-label="p.item.label"
+                    :aria-label="itemLabel(p.item)"
                     :aria-haspopup="isGroup(p) && !p.item.to ? 'menu' : undefined"
                     :aria-expanded="isGroup(p) ? isActive(p) : undefined"
                     :aria-level="props.level + 1"
                     :aria-setsize="setSize()"
                     :aria-posinset="posInSet(index)"
-                    :aria-disabled="p.item.disabled || undefined"
+                    :aria-disabled="isDisabled(p.item) || undefined"
                     :data-active="isActive(p)"
                     :data-focused="isFocused(p)"
-                    :class="cn(stateClass, p.item.disabled && 'pointer-events-none opacity-50', p.item.class)"
+                    :class="cn(stateClass, isDisabled(p.item) && 'pointer-events-none opacity-50', p.item.class)"
                     @click="onClick($event, p)"
                     @mouseenter="onMouseenter($event, p)"
                     @mousemove="onMousemove($event, p)"
                 >
-                    <component :is="props.templates.item" :item="p.item" :hasSubmenu="isGroup(p)" :label="p.item.label" :props="slotProps(p)" />
+                    <component :is="props.templates.item" :item="p.item" :hasSubmenu="isGroup(p)" :label="itemLabel(p.item)" :props="slotProps(p)" />
                 </div>
                 <button
                     v-else-if="isGroup(p)"
@@ -86,8 +86,8 @@
                     :aria-level="props.level + 1"
                     :aria-setsize="setSize()"
                     :aria-posinset="posInSet(index)"
-                    :aria-disabled="p.item.disabled || undefined"
-                    :disabled="p.item.disabled"
+                    :aria-disabled="isDisabled(p.item) || undefined"
+                    :disabled="isDisabled(p.item)"
                     :data-active="isActive(p)"
                     :data-focused="isFocused(p)"
                     :class="cn(itemClass, 'justify-between')"
@@ -101,7 +101,7 @@
                         </template>
                     </MenuItemContent>
                     <component :is="props.templates.submenuicon" v-if="props.templates.submenuicon" :class="ICON_CLASS" :active="isActive(p)" />
-                    <IconAngleRight v-else v-bind="SUBMENU_ICON_PROPS" />
+                    <IconAngleRight v-else v-bind="submenuIconProps()" />
                 </button>
                 <MenuItemContent
                     v-else
@@ -139,7 +139,7 @@
                     @item-mousemove="emit('itemMousemove', $event)"
                 />
             </li>
-            <li v-else-if="isVisible(p.item) && p.item.separator" role="separator" class="my-1 border-t border-border" />
+            <li v-else-if="isVisible(p.item) && p.item.separator" role="separator" :class="cn('my-1 border-t border-border', p.item.class)" :style="itemStyle(p.item)" />
         </template>
     </ul>
 </template>

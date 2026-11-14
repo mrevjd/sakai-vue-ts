@@ -103,6 +103,8 @@ describe('TieredMenu popup', () => {
         await open();
         await press('Escape');
         expect(menubar()).toBeNull();
+        // A ruled departure from PrimeVue, whose Escape drops focus on the body: the port returns it to the trigger.
+        expect(document.activeElement).toBe(trigger);
         await open();
         await press('Tab');
         expect(menubar()).toBeNull();
@@ -131,6 +133,7 @@ describe('TieredMenu popup', () => {
             await nextTick();
         });
         expect(menubar()).toBeNull();
+        expect(document.activeElement).toBe(trigger);
     });
 
     it('stays in place with appendTo self and stacks from baseZIndex, or not at all without autoZIndex', async () => {
@@ -142,6 +145,44 @@ describe('TieredMenu popup', () => {
         const plain = popup({ autoZIndex: false });
         await plain.open();
         expect(plain.container()!.style.zIndex).toBe('');
+    });
+});
+
+describe('TieredMenu popup teardown and appendTo', () => {
+    it('clears its z-index entry and its listeners when unmounted while open', async () => {
+        const add = vi.spyOn(document, 'addEventListener');
+        const remove = vi.spyOn(document, 'removeEventListener');
+        try {
+            const first = popup();
+            await first.open();
+            expect(first.container()!.style.zIndex).toBe('1001');
+            first.wrapper.unmount();
+            const clicks = add.mock.calls.filter(([type]) => type === 'click');
+            expect(clicks.length).toBeGreaterThan(0);
+            for (const [type, listener] of clicks) expect(remove.mock.calls.some(([t, l]) => t === type && l === listener)).toBe(true);
+            // A leaked entry would stack the next popup at 1002.
+            const second = popup();
+            await second.open();
+            expect(second.container()!.style.zIndex).toBe('1001');
+        } finally {
+            add.mockRestore();
+            remove.mockRestore();
+        }
+    });
+
+    it('teleports to an appendTo selector or element', async () => {
+        const host = document.createElement('section');
+        host.id = 'overlay-host';
+        document.body.appendChild(host);
+        const bySelector = popup({ appendTo: '#overlay-host' });
+        await bySelector.open();
+        expect(bySelector.container()!.parentElement).toBe(host);
+        bySelector.wrapper.unmount();
+        const element = document.createElement('aside');
+        document.body.appendChild(element);
+        const byElement = popup({ appendTo: element });
+        await byElement.open();
+        expect(byElement.container()!.parentElement).toBe(element);
     });
 });
 

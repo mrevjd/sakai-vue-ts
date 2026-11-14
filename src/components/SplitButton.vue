@@ -5,7 +5,7 @@
     import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
     import { IconAngleDown } from '@/components/icons';
     import MenuItemContent from '@/components/menu/MenuItemContent.vue';
-    import { isVisible, runCommand, type MenuModelItem } from '@/components/menu/model';
+    import { isDisabled, isVisible, runCommand, type MenuModelItem } from '@/components/menu/model';
     import { cn } from '@/lib/utils';
 
     const severities: Record<string, NonNullable<ButtonVariants['variant']>> = { secondary: 'secondary', success: 'success', info: 'info', warn: 'warning', help: 'help', danger: 'destructive', contrast: 'contrast' };
@@ -35,7 +35,7 @@
             <DropdownMenuContent align="end" class="min-w-40">
                 <template v-for="(item, index) in props.model.filter(isVisible)" :key="index">
                     <DropdownMenuSeparator v-if="item.separator" />
-                    <DropdownMenuItem v-else as-child :disabled="item.disabled" @select="runCommand(item, $event)"><MenuItemContent :item="item" /></DropdownMenuItem>
+                    <DropdownMenuItem v-else as-child :disabled="isDisabled(item)" @select="runCommand(item, $event)"><MenuItemContent :item="item" /></DropdownMenuItem>
                 </template>
             </DropdownMenuContent>
         </DropdownMenu>

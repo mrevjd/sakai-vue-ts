@@ -4,7 +4,7 @@
     import { cn } from '@/lib/utils';
     import { absolutePosition, getOuterWidth, MENU_Z_INDEX, ZIndex } from '@/utils/overlay';
     import TieredMenuSub from './TieredMenuSub.vue';
-    import { isVisible, type MenuModelItem } from './model';
+    import { itemLabel, isDisabled, isVisible, type MenuModelItem } from './model';
     import { createProcessedItems, findLastIndex, isPrintableCharacter, type ProcessedMenuItem, type ProcessedMenuItemEvent } from './processed';
     import { activationTarget } from './slotProps';
     import { useMenuId } from './useMenuId';
@@ -51,7 +51,8 @@
     let relatedTarget: HTMLElement | null = null;
     const focused = ref(false);
     const focusedItemInfo = ref<FocusedItemInfo>({ index: -1, level: 0, parentKey: '' });
-    const activeItemPath = ref<ProcessedMenuItem[]>([]);
+    // Replaced, never mutated in place, so a shallowRef tracks it (and keeps the recursive item type out of UnwrapRef).
+    const activeItemPath = shallowRef<ProcessedMenuItem[]>([]);
     const dirty = ref(false);
     const queryMatches = ref(false);
     let searchValue = '';
@@ -65,9 +66,9 @@
     });
 
     const isGroup = (p: ProcessedMenuItem | undefined) => !!p && p.items.length > 0;
-    const isValidItem = (p: ProcessedMenuItem | undefined) => !!p && !p.item.disabled && !p.item.separator && isVisible(p.item);
+    const isValidItem = (p: ProcessedMenuItem | undefined) => !!p && !isDisabled(p.item) && !p.item.separator && isVisible(p.item);
     const isSelected = (p: ProcessedMenuItem) => activeItemPath.value.some((a) => a.key === p.key);
-    const isItemMatched = (p: ProcessedMenuItem) => isValidItem(p) && !!p.item.label?.toLocaleLowerCase().startsWith(searchValue.toLocaleLowerCase());
+    const isItemMatched = (p: ProcessedMenuItem) => isValidItem(p) && !!itemLabel(p.item)?.toLocaleLowerCase().startsWith(searchValue.toLocaleLowerCase());
 
     // @primeuix/utils focus: a no-op when the element already has focus, so no second focus event fires.
     function focusElement(element: HTMLElement | null | undefined): void {
@@ -238,9 +239,13 @@
     function onEscapeKey(event: KeyboardEvent): void {
         if (props.popup || focusedItemInfo.value.level !== 0) {
             const { parentKey } = focusedItemInfo.value;
+            const anchor = target.value;
             hide(event, false);
             focusedItemInfo.value = { index: Number(parentKey.split('_')[0]), level: 0, parentKey: '' };
-            // PrimeVue then focuses `this.target`, which hide() has just cleared, so a popup's Escape moves no focus.
+            // A ruled departure from PrimeVue: its Escape focuses `this.target` only after hide() has cleared it, so
+            // the focus drops to the body. The anchor is kept from before the hide, so Escape returns focus to the
+            // trigger, as PrimeVue's Menu does and its own code evidently intends.
+            if (props.popup) focusElement(anchor);
         }
         event.preventDefault();
     }

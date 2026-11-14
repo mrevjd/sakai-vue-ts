@@ -4,7 +4,7 @@
     import { cn } from '@/lib/utils';
     import { absolutePosition, getOuterWidth, MENU_Z_INDEX, ZIndex } from '@/utils/overlay';
     import MenuListItem from './MenuListItem.vue';
-    import { isVisible, type MenuModelItem } from './model';
+    import { itemLabel, isDisabled, isMenuItemVisible, type MenuModelItem } from './model';
     import { activationTarget, type MenuItemEvent } from './slotProps';
     import { useMenuId } from './useMenuId';
 
@@ -80,7 +80,7 @@
     // PrimeVue's Menu calls the command with the Menuitem's event, so it carries the item's element id too.
     function onItemClick(event: MenuItemEvent): void {
         const { item } = event;
-        if (item.disabled) return;
+        if (isDisabled(item)) return;
         item.command?.(event);
         if (overlayVisible.value) hide();
         if (!props.popup && focusedOptionIndex.value !== event.id) focusedOptionIndex.value = event.id;
@@ -229,14 +229,14 @@
                 @keyup="onListKeyUp"
             >
                 <!-- Indexed over the whole model, as PrimeVue's ids are, so hiding an item does not renumber the rest. -->
-                <template v-for="(item, index) in props.model" :key="`${item.label}${index}`">
-                    <template v-if="item.items && isVisible(item) && !item.separator">
+                <template v-for="(item, index) in props.model" :key="`${itemLabel(item)}${index}`">
+                    <template v-if="item.items && isMenuItemVisible(item) && !item.separator">
                         <li :id="itemId(index)" role="none" :class="cn('px-3 py-1.5 text-xs font-semibold text-muted-foreground uppercase', item.class)" data-slot="menu-group-label">
-                            <slot :name="slots.submenulabel ? 'submenulabel' : 'submenuheader'" :item="item">{{ item.label }}</slot>
+                            <slot :name="slots.submenulabel ? 'submenulabel' : 'submenuheader'" :item="item">{{ itemLabel(item) }}</slot>
                         </li>
-                        <template v-for="(child, childIndex) in item.items" :key="`${child.label}${index}_${childIndex}`">
+                        <template v-for="(child, childIndex) in item.items" :key="`${itemLabel(child)}${index}_${childIndex}`">
                             <MenuListItem
-                                v-if="isVisible(child) && !child.separator"
+                                v-if="isMenuItemVisible(child) && !child.separator"
                                 :id="itemId(index, childIndex)"
                                 :item="child"
                                 :templates="slots"
@@ -244,12 +244,13 @@
                                 @item-click="onItemClick"
                                 @item-mousemove="onItemMouseMove"
                             />
-                            <li v-else-if="isVisible(child) && child.separator" role="separator" class="my-1 border-t border-border" />
+                            <!-- PrimeVue's template gives a child separator its own style but its group's class. -->
+                            <li v-else-if="isMenuItemVisible(child) && child.separator" role="separator" :class="cn('my-1 border-t border-border', item.class)" :style="child.style" />
                         </template>
                     </template>
-                    <li v-else-if="isVisible(item) && item.separator" role="separator" class="my-1 border-t border-border" />
+                    <li v-else-if="isMenuItemVisible(item) && item.separator" role="separator" :class="cn('my-1 border-t border-border', item.class)" :style="item.style" />
                     <MenuListItem
-                        v-else-if="isVisible(item)"
+                        v-else-if="isMenuItemVisible(item)"
                         :id="itemId(index)"
                         :item="item"
                         :templates="slots"

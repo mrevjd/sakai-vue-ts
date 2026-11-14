@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { RouterLink } from 'vue-router';
     import { cn } from '@/lib/utils';
-    import { ICON_CLASS, type MenuModelItem } from './model';
+    import { itemLabel, isDisabled, ICON_CLASS, type MenuModelItem } from './model';
 
     // The one element a user activates: a RouterLink, an anchor or a button, never nested in another
     // control. It never runs `command` itself; the wrapper that owns the activation does, exactly once,
@@ -18,35 +18,35 @@
     <span v-if="props.labelOnly" :class="cn('flex w-full items-center gap-2', props.class, props.item.class)">
         <slot v-if="$slots.icon" name="icon" :item="props.item" :class="ICON_CLASS" />
         <component :is="props.item.icon" v-else-if="props.item.icon" :class="ICON_CLASS" data-slot="menu-item-icon" />
-        <span data-slot="menu-item-label">{{ props.item.label }}</span>
+        <span data-slot="menu-item-label">{{ itemLabel(props.item) }}</span>
     </span>
     <RouterLink
         v-else-if="props.item.to"
         :to="props.item.to"
-        :aria-disabled="props.item.disabled || undefined"
-        :tabindex="props.item.disabled ? -1 : undefined"
-        :class="cn('flex w-full items-center gap-2', props.item.disabled && 'pointer-events-none opacity-50', props.class, props.item.class)"
+        :aria-disabled="isDisabled(props.item) || undefined"
+        :tabindex="isDisabled(props.item) ? -1 : undefined"
+        :class="cn('flex w-full items-center gap-2', isDisabled(props.item) && 'pointer-events-none opacity-50', props.class, props.item.class)"
     >
         <slot v-if="$slots.icon" name="icon" :item="props.item" :class="ICON_CLASS" />
         <component :is="props.item.icon" v-else-if="props.item.icon" :class="ICON_CLASS" data-slot="menu-item-icon" />
-        <span data-slot="menu-item-label">{{ props.item.label }}</span>
+        <span data-slot="menu-item-label">{{ itemLabel(props.item) }}</span>
     </RouterLink>
     <a
         v-else-if="props.item.url"
         :href="props.item.url"
         :target="props.item.target"
         :rel="props.item.target === '_blank' ? 'noopener noreferrer' : undefined"
-        :aria-disabled="props.item.disabled || undefined"
-        :tabindex="props.item.disabled ? -1 : undefined"
-        :class="cn('flex w-full items-center gap-2', props.item.disabled && 'pointer-events-none opacity-50', props.class, props.item.class)"
+        :aria-disabled="isDisabled(props.item) || undefined"
+        :tabindex="isDisabled(props.item) ? -1 : undefined"
+        :class="cn('flex w-full items-center gap-2', isDisabled(props.item) && 'pointer-events-none opacity-50', props.class, props.item.class)"
     >
         <slot v-if="$slots.icon" name="icon" :item="props.item" :class="ICON_CLASS" />
         <component :is="props.item.icon" v-else-if="props.item.icon" :class="ICON_CLASS" data-slot="menu-item-icon" />
-        <span data-slot="menu-item-label">{{ props.item.label }}</span>
+        <span data-slot="menu-item-label">{{ itemLabel(props.item) }}</span>
     </a>
-    <button v-else type="button" :disabled="props.item.disabled" :aria-disabled="props.item.disabled || undefined" :class="cn('flex w-full items-center gap-2 text-left disabled:opacity-50', props.class, props.item.class)">
+    <button v-else type="button" :disabled="isDisabled(props.item)" :aria-disabled="isDisabled(props.item) || undefined" :class="cn('flex w-full items-center gap-2 text-left disabled:opacity-50', props.class, props.item.class)">
         <slot v-if="$slots.icon" name="icon" :item="props.item" :class="ICON_CLASS" />
         <component :is="props.item.icon" v-else-if="props.item.icon" :class="ICON_CLASS" data-slot="menu-item-icon" />
-        <span data-slot="menu-item-label">{{ props.item.label }}</span>
+        <span data-slot="menu-item-label">{{ itemLabel(props.item) }}</span>
     </button>
 </template>

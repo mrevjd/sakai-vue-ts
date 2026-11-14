@@ -3,7 +3,7 @@
     import { IconAngleDown } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
-    import { isVisible, runCommand, type MenuModelItem } from './model';
+    import { isDisabled, isVisible, runCommand, type MenuModelItem } from './model';
 
     const props = defineProps<{ model: MenuModelItem[]; class?: string }>();
 </script>
@@ -20,10 +20,10 @@
                             <MenubarSub v-else-if="child.items">
                                 <MenubarSubTrigger><MenuItemContent :item="child" label-only /></MenubarSubTrigger>
                                 <MenubarSubContent>
-                                    <MenubarItem v-for="(leaf, leafIndex) in child.items.filter(isVisible)" :key="leafIndex" as-child :disabled="leaf.disabled" @select="runCommand(leaf, $event)"><MenuItemContent :item="leaf" /></MenubarItem>
+                                    <MenubarItem v-for="(leaf, leafIndex) in child.items.filter(isVisible)" :key="leafIndex" as-child :disabled="isDisabled(leaf)" @select="runCommand(leaf, $event)"><MenuItemContent :item="leaf" /></MenubarItem>
                                 </MenubarSubContent>
                             </MenubarSub>
-                            <MenubarItem v-else as-child :disabled="child.disabled" @select="runCommand(child, $event)"><MenuItemContent :item="child" /></MenubarItem>
+                            <MenubarItem v-else as-child :disabled="isDisabled(child)" @select="runCommand(child, $event)"><MenuItemContent :item="child" /></MenubarItem>
                         </template>
                     </MenubarContent>
                 </MenubarMenu>

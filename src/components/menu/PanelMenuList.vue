@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { computed, onBeforeUnmount, ref, shallowRef, watch, type Slots } from 'vue';
     import PanelMenuSub from './PanelMenuSub.vue';
-    import { isVisible, type MenuModelItem } from './model';
+    import { itemLabel, isDisabled, isVisible, type MenuModelItem } from './model';
     import { createProcessedItems, isPrintableCharacter, type PanelHeaderFocusEvent, type ProcessedMenuItem } from './processed';
     import { activationTarget } from './slotProps';
 
@@ -24,8 +24,8 @@
     const processedItems = computed(() => createProcessedItems(props.items));
     const isParentActive = (p: ProcessedMenuItem) => activeItemPath.value.some((a) => a.key === p.parentKey);
     const isVisibleItem = (p: ProcessedMenuItem) => (p.level === 0 || isParentActive(p)) && isVisible(p.item);
-    const isValidItem = (p: ProcessedMenuItem | undefined) => !!p && !p.item.disabled && !p.item.separator;
-    const isItemMatched = (p: ProcessedMenuItem) => isValidItem(p) && !!p.item.label?.toLocaleLowerCase().startsWith(searchValue.toLocaleLowerCase());
+    const isValidItem = (p: ProcessedMenuItem | undefined) => !!p && !isDisabled(p.item) && !p.item.separator;
+    const isItemMatched = (p: ProcessedMenuItem) => isValidItem(p) && !!itemLabel(p.item)?.toLocaleLowerCase().startsWith(searchValue.toLocaleLowerCase());
 
     function flatItems(items: ProcessedMenuItem[], flat: ProcessedMenuItem[] = []): ProcessedMenuItem[] {
         for (const p of items) {

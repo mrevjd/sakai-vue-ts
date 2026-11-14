@@ -15,9 +15,11 @@ export interface MenuItemSlotBundles {
 }
 
 export const ACTION_SLOT = 'menu-item-link';
-export const ITEM_ICON_PROPS: AttributeBundle = { class: ICON_CLASS, 'data-slot': 'menu-item-icon' };
-export const ITEM_LABEL_PROPS: AttributeBundle = { 'data-slot': 'menu-item-label' };
-export const SUBMENU_ICON_PROPS: AttributeBundle = { class: ICON_CLASS, 'data-slot': 'menu-item-submenu-icon' };
+// Built fresh on every call, as PrimeVue's getMenuItemProps builds new mergeProps objects per item and render, so a
+// slot that mutates or keeps its bundle cannot reach another item's.
+export const itemIconProps = (): AttributeBundle => ({ class: ICON_CLASS, 'data-slot': 'menu-item-icon' });
+export const itemLabelProps = (): AttributeBundle => ({ 'data-slot': 'menu-item-label' });
+export const submenuIconProps = (): AttributeBundle => ({ class: ICON_CLASS, 'data-slot': 'menu-item-submenu-icon' });
 
 export function actionProps(className: string): AttributeBundle {
     return { class: className, tabindex: -1, 'data-slot': ACTION_SLOT };

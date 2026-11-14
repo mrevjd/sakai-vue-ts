@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 import { tracked, unmountTracked } from '@/test/tracked';
 import { withoutTouch } from '@/test/touch';
 import MenuList from './MenuList.vue';
@@ -161,6 +161,64 @@ describe('MenuList popup', () => {
         await flush();
         expect(container()!.style.top).toBe('60px');
         expect(container()!.style.insetInlineStart).toBe('25px');
+    });
+});
+
+describe('MenuList popup teardown and appendTo', () => {
+    it('clears its z-index entry and its listeners when unmounted while open', async () => {
+        const add = vi.spyOn(document, 'addEventListener');
+        const remove = vi.spyOn(document, 'removeEventListener');
+        try {
+            const first = popup();
+            await first.open();
+            expect(first.container()!.style.zIndex).toBe('1001');
+            first.wrapper.unmount();
+            const clicks = add.mock.calls.filter(([type]) => type === 'click');
+            expect(clicks.length).toBeGreaterThan(0);
+            for (const [type, listener] of clicks) expect(remove.mock.calls.some(([t, l]) => t === type && l === listener)).toBe(true);
+            // A leaked entry would stack the next popup at 1002.
+            const second = popup();
+            await second.open();
+            expect(second.container()!.style.zIndex).toBe('1001');
+        } finally {
+            add.mockRestore();
+            remove.mockRestore();
+        }
+    });
+
+    it('teleports to an appendTo selector or element', async () => {
+        const host = document.createElement('section');
+        host.id = 'overlay-host';
+        document.body.appendChild(host);
+        const bySelector = popup({ appendTo: '#overlay-host' });
+        await bySelector.open();
+        expect(bySelector.container()!.parentElement).toBe(host);
+        bySelector.wrapper.unmount();
+        const element = document.createElement('aside');
+        document.body.appendChild(element);
+        const byElement = popup({ appendTo: element });
+        await byElement.open();
+        expect(byElement.container()!.parentElement).toBe(element);
+    });
+
+    it('hands every item slot its own attribute bundles', () => {
+        const seen: { action: object; icon: object; label: object }[] = [];
+        const wrapper = tracked(
+            mount(MenuList, {
+                props: { model: model() },
+                slots: {
+                    item: (slotProps: { props: { action: object; icon: object; label: object } }) => {
+                        seen.push(slotProps.props);
+                        return h('span');
+                    }
+                }
+            })
+        );
+        expect(wrapper.exists()).toBe(true);
+        expect(seen.length).toBeGreaterThan(1);
+        expect(seen[0]!.icon).not.toBe(seen[1]!.icon);
+        expect(seen[0]!.label).not.toBe(seen[1]!.label);
+        expect(seen[0]!.action).not.toBe(seen[1]!.action);
     });
 });
 

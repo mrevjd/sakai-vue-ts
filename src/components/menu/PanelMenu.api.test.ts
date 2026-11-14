@@ -58,6 +58,29 @@ describe('PanelMenu expandedKeys', () => {
     });
 });
 
+describe('PanelMenu item comparison', () => {
+    // PrimeVue compares items with @primeuix/utils equals (deep), so a model rebuilt with equal content keeps state.
+    it('keeps the open panel when the model is rebuilt with equal content', async () => {
+        const wrapper = setup();
+        await header(wrapper, 'Orders').trigger('click');
+        await wrapper.setProps({ model: keyed() });
+        expect(header(wrapper, 'Orders').attributes('aria-expanded')).toBe('true');
+        expect(shown(wrapper)).toEqual(['View']);
+        await header(wrapper, 'Orders').trigger('click');
+        expect(header(wrapper, 'Orders').attributes('aria-expanded')).toBe('false');
+    });
+
+    it('keeps several open panels across a rebuilt model with multiple', async () => {
+        const wrapper = setup({ multiple: true });
+        await header(wrapper, 'Customers').trigger('click');
+        await header(wrapper, 'Orders').trigger('click');
+        await wrapper.setProps({ model: keyed() });
+        expect(shown(wrapper)).toEqual(['New', 'Edit', 'View']);
+        await header(wrapper, 'Customers').trigger('click');
+        expect(shown(wrapper)).toEqual(['View']);
+    });
+});
+
 describe('PanelMenu events and tabindex', () => {
     it('emits panel-open and panel-close with the event and the item', async () => {
         const wrapper = setup();

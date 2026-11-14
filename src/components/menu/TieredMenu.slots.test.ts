@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { h } from 'vue';
 import { tracked, unmountTracked } from '@/test/tracked';
 import TieredMenu from './TieredMenu.vue';
 import type { MenuModelItem } from './model';
@@ -78,5 +79,28 @@ describe('TieredMenu slots', () => {
         expect(wrapper.get('[data-slot=tiered-menu]').attributes('id')).toBe('actions');
         expect(wrapper.get('[role=menubar]').attributes('id')).toBe('actions_list');
         expect(wrapper.findAll('[role=menuitem]').map((i) => i.attributes('id'))).toEqual(['actions_0', 'actions_1']);
+    });
+
+    it('hands every item slot its own attribute bundles', async () => {
+        const seen: Record<string, object>[] = [];
+        const wrapper = tracked(
+            mount(TieredMenu, {
+                props: {
+                    model: [
+                        { label: 'A', items: [{ label: 'A1' }] },
+                        { label: 'B', items: [{ label: 'B1' }] }
+                    ]
+                },
+                slots: {
+                    item: (slotProps: { props: Record<string, object> }) => {
+                        seen.push(slotProps.props);
+                        return h('span');
+                    }
+                }
+            })
+        );
+        expect(wrapper.exists()).toBe(true);
+        expect(seen.length).toBeGreaterThan(1);
+        for (const key of ['action', 'icon', 'label', 'submenuicon']) expect(seen[0]![key]).not.toBe(seen[1]![key]);
     });
 });

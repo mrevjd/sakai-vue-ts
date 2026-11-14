@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { Stepper, StepperIndicator, StepperItem, StepperSeparator, StepperTitle, StepperTrigger } from '@/components/ui/stepper';
     import { cn } from '@/lib/utils';
-    import type { MenuModelItem } from './model';
+    import { itemLabel, type MenuModelItem } from './model';
 
     // PrimeVue Steps are read-only unless told otherwise; the Stepper's 1-based step maps onto a 0-based activeStep.
     const props = withDefaults(defineProps<{ model: MenuModelItem[]; readonly?: boolean; class?: string }>(), { readonly: true, class: undefined });
@@ -23,7 +23,7 @@
                     <StepperIndicator class="size-8 rounded-full border border-border bg-card text-sm font-medium data-[state=active]:border-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">{{
                         index + 1
                     }}</StepperIndicator>
-                    <StepperTitle class="text-sm font-medium" data-slot="stepper-title">{{ item.label }}</StepperTitle>
+                    <StepperTitle class="text-sm font-medium" data-slot="stepper-title">{{ itemLabel(item) }}</StepperTitle>
                 </button>
             </StepperTrigger>
         </StepperItem>
