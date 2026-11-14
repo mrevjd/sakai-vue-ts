@@ -1037,6 +1037,32 @@ describe('DataTable', () => {
             wrapper.unmount();
         });
 
+        // PrimeVue's removeConstraint splices the rule out, so the one after it moves up with its value and mode.
+        it('keeps the second rule value and match mode when the first rule is removed', async () => {
+            const wrapper = mountRules();
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
+            await nextTick();
+            await pick(comboboxes('Match mode for rule 2')[0]!, 'Contains');
+            const inputs = q<HTMLInputElement>('[data-slot=data-table-filter-value]');
+            await type(inputs[0]!, 'zz');
+            await type(inputs[1]!, 'er');
+            q<HTMLButtonElement>('[data-slot=data-table-filter-remove-rule]')[0]!.click();
+            await nextTick();
+            expect(q('[data-slot=data-table-filter-rule]')).toHaveLength(1);
+            expect(comboboxes('Match mode for rule 1')[0]!.textContent).toContain('Contains');
+            expect(q<HTMLInputElement>('[data-slot=data-table-filter-value]').map((input) => input.value)).toEqual(['er']);
+            q<HTMLButtonElement>('[data-slot=data-table-filter-apply]')[0]!.click();
+            await nextTick();
+            expect(
+                wrapper
+                    .findAll('tbody tr')
+                    .map((r) => r.text())
+                    .sort()
+            ).toEqual(['cherry', 'elder']);
+            wrapper.unmount();
+        });
+
         it('starts a rule on the configured default match mode', async () => {
             const statusColumns = helper.columns([helper.accessor('name', { header: 'Name', meta: { filter: { type: 'text', operator: 'or', defaultMatchMode: 'equals' } } })]);
             const wrapper = mount(DataTable<Product>, { props: { columns: statusColumns, data: products, rowKey: 'id' }, attachTo: document.body });
@@ -1241,6 +1267,12 @@ describe('DataTable', () => {
         document.body.querySelector<HTMLButtonElement>('[data-testid=my-apply]')!.click();
         await nextTick();
         expect(wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())).toEqual(['cherry']);
+        // The clear slot's callback is PrimeVue's clearFilter: every row comes back and the icon goes out.
+        await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+        document.body.querySelector<HTMLButtonElement>('[data-testid=my-clear]')!.click();
+        await nextTick();
+        expect(wrapper.findAll('tbody tr')).toHaveLength(5);
+        expect(wrapper.get('[aria-label="Filter Name"]').attributes('data-active')).toBeUndefined();
         wrapper.unmount();
     });
 
@@ -1249,6 +1281,22 @@ describe('DataTable', () => {
         const wrapper = mount(DataTable<Product>, { props: { columns: hidden, data: products, rowKey: 'id', initialSorting: [{ id: 'name', desc: false }] } });
         expect(wrapper.find('[data-slot=data-table-sort]').exists()).toBe(false);
         expect(wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())).toEqual(['apple', 'banana', 'cherry', 'date', 'elder']);
+    });
+
+    it('keeps the sort control of other columns beside one whose meta hides it', async () => {
+        const mixed = helper.columns([helper.accessor('name', { header: 'Name', meta: { sortable: false } }), helper.accessor('price', { header: 'Price' })]);
+        const wrapper = mount(DataTable<Product>, { props: { columns: mixed, data: products, rowKey: 'id' } });
+        const [name, price] = wrapper.findAll('thead th');
+        expect(name!.find('[data-slot=data-table-sort]').exists()).toBe(false);
+        expect(name!.attributes('aria-sort')).toBeUndefined();
+        expect(name!.attributes('tabindex')).toBeUndefined();
+        expect(price!.find('[data-slot=data-table-sort]').exists()).toBe(true);
+        expect(price!.attributes('tabindex')).toBe('0');
+        await name!.trigger('click');
+        expect(price!.attributes('aria-sort')).toBe('none');
+        await price!.trigger('click');
+        expect(price!.attributes('aria-sort')).toBe('ascending');
+        expect(wrapper.findAll('tbody tr').map((r) => r.findAll('td')[1]!.text())).toEqual(['2', '3', '4', '5', '9']);
     });
 
     describe('PrimeVue filter semantics', () => {
