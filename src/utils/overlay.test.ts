@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { absolutePosition, createZIndex } from './overlay';
+import { absolutePosition, createZIndex, pointerPosition } from './overlay';
 
 function box(element: HTMLElement, rect: { top: number; left: number; width: number; height: number }): void {
     Object.defineProperty(element, 'offsetWidth', { configurable: true, value: rect.width });
@@ -60,5 +60,28 @@ describe('createZIndex', () => {
         zIndex.set('menu', menu, 1000);
         expect(modal.style.zIndex).toBe('1101');
         expect(menu.style.zIndex).toBe('2102');
+    });
+});
+
+describe('pointerPosition (PrimeVue ContextMenu position)', () => {
+    it('puts the menu one pixel right of and below the pointer', () => {
+        const menu = document.createElement('div');
+        box(menu, { top: 0, left: 0, width: 160, height: 120 });
+        pointerPosition(menu, 300, 200);
+        expect(menu.style.left).toBe('301px');
+        expect(menu.style.top).toBe('201px');
+    });
+
+    it('flips left of and above the pointer when it would overflow the viewport, and never past its top left', () => {
+        const menu = document.createElement('div');
+        box(menu, { top: 0, left: 0, width: 160, height: 120 });
+        pointerPosition(menu, 1000, 700);
+        expect(menu.style.left).toBe(`${1001 - 160}px`);
+        expect(menu.style.top).toBe(`${701 - 120}px`);
+        const wide = document.createElement('div');
+        box(wide, { top: 0, left: 0, width: 1100, height: 900 });
+        pointerPosition(wide, 1000, 700);
+        expect(wide.style.left).toBe('0px');
+        expect(wide.style.top).toBe('0px');
     });
 });

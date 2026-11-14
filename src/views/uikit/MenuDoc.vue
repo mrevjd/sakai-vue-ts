@@ -448,6 +448,12 @@
     function toggleMenu(event: Event): void {
         menu.value?.toggle(event);
     }
+
+    // The context menu opens from a right click anywhere on its card, as main's `contextMenu.value.show(event)` did.
+    const contextMenu = ref<InstanceType<typeof AppContextMenu> | null>(null);
+    function onContextRightClick(event: MouseEvent): void {
+        contextMenu.value?.show(event);
+    }
 </script>
 
 <template>
@@ -506,14 +512,13 @@
             <div class="card">
                 <div class="font-semibold text-xl mb-4">Overlay Menu</div>
                 <MenuList ref="menu" :model="overlayMenuItems" popup />
-                <Button type="button" variant="outline" @click="toggleMenu">Options<IconAngleDown /></Button>
+                <Button type="button" variant="outline" @click="toggleMenu"><IconAngleDown />Options</Button>
             </div>
 
-            <div class="card">
+            <div class="card" @contextmenu="onContextRightClick">
                 <div class="font-semibold text-xl mb-4">Context Menu</div>
-                <AppContextMenu :model="contextMenuItems">
-                    <div class="flex h-24 items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground">Right click to display.</div>
-                </AppContextMenu>
+                Right click to display.
+                <AppContextMenu ref="contextMenu" :model="contextMenuItems" />
             </div>
         </div>
     </div>

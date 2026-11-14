@@ -54,6 +54,23 @@ export function absolutePosition(element: HTMLElement, target: HTMLElement, gutt
     if (gutter) element.style.marginTop = origin === 'bottom' ? `calc(${anchorGutter() || '2px'} * -1)` : anchorGutter();
 }
 
+// PrimeVue ContextMenu's position(): one pixel right of and below the pointer's page position, flipped to the
+// left or above it when the menu would cross the viewport edge, and never past the scrolled top left corner.
+export function pointerPosition(element: HTMLElement, pageX: number, pageY: number): void {
+    const dimensions = element.offsetParent ? { width: element.offsetWidth, height: element.offsetHeight } : hiddenElementDimensions(element);
+    const view = viewport();
+    const scrollTop = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+    const scrollLeft = window.scrollX || document.documentElement.scrollLeft || document.body.scrollLeft || 0;
+    let left = pageX + 1;
+    let top = pageY + 1;
+    if (left + dimensions.width - scrollLeft > view.width) left -= dimensions.width;
+    if (top + dimensions.height - scrollTop > view.height) top -= dimensions.height;
+    if (left < scrollLeft) left = scrollLeft;
+    if (top < scrollTop) top = scrollTop;
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+}
+
 export function getOuterWidth(element: Element | null | undefined): number {
     return element instanceof HTMLElement ? element.offsetWidth : 0;
 }
