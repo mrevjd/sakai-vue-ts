@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
-    import type { ColumnDef, ColumnFiltersState, ColumnPinningState, ColumnVisibilityState, ExpandedState, GroupingState, PaginationState, Row, RowSelectionState, SortingState, Updater } from '@tanstack/vue-table';
+    import type { ColumnDef, ColumnFiltersState, ColumnPinningState, ColumnVisibilityState, ExpandedState, GroupingState, PaginationState, Row, SortingState, Updater } from '@tanstack/vue-table';
     import { FlexRender, useTable } from '@tanstack/vue-table';
     import { computed, onMounted, onUpdated, ref, useSlots, watch, type HTMLAttributes } from 'vue';
     import { IconSpinner } from '@/components/icons';
@@ -11,13 +11,13 @@
     import DataTableRowToggle from './DataTableRowToggle.vue';
     import { pinStyle, pinnedSide } from './pinning';
     import { isClickable, onSelectionRowKeydown, onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
-    import { shiftSpaceSelection, type SingleSelection } from './singleSelection';
-    import { mergeMultipleSelection, sameRows } from './multiSelection';
+    import { shiftSpaceSelection } from './singleSelection';
+    import { useSelectionModel } from './useSelectionModel';
     import { features, type DataTableFeatures } from './features';
     import { cloneFilterValue, useFilterDrafts, type InitialColumnFilter } from './filterDrafts';
     import type { DataTableColumnFilter, DataTableColumnMeta } from './filters';
-    import { tableCsv, type ExportCsvOptions } from './exportCsv';
-    import { downloadCsv } from '@/utils/csv';
+    import type { ExportFunction } from './exportCsv';
+    import { useCsvExport } from './useCsvExport';
 
     const props = withDefaults(
         defineProps<{
@@ -46,6 +46,9 @@
             initialFilters?: InitialColumnFilter[];
             /** PrimeVue's exportFilename: exportCSV saves `<name>.csv`. */
             exportFilename?: string;
+            /** PrimeVue's csvSeparator and exportFunction for exportCSV. */
+            csvSeparator?: string;
+            exportFunction?: ExportFunction<TData>;
             class?: HTMLAttributes['class'];
         }>(),
         {
@@ -67,6 +70,8 @@
             initialSorting: () => [],
             initialFilters: () => [],
             exportFilename: 'download',
+            csvSeparator: ',',
+            exportFunction: undefined,
             class: undefined
         }
     );
@@ -83,13 +88,7 @@
     function initialColumnFilters(): ColumnFiltersState {
         return props.initialFilters.map(({ id, value }) => ({ id, value: cloneFilterValue(value) }));
     }
-    const rowSelection = ref<RowSelectionState>({});
-    // With selectionMode single, rowSelection follows this copy of PrimeVue's selection prop (see singleSelection.ts).
-    const singleSelection = ref<SingleSelection>(null);
-    function setSingleSelection(ids: SingleSelection): void {
-        singleSelection.value = ids;
-        rowSelection.value = Object.fromEntries((ids ?? []).map((id) => [id, true]));
-    }
+    const { rowSelection, singleSelection, setSingleSelection, toggleAllRows, bindTable } = useSelectionModel<TData>(selection, props);
     const expanded = ref<ExpandedState>({});
     const pagination = ref<PaginationState>({ pageIndex: 0, pageSize: props.pageSize });
     const ALL_ROWS: PaginationState = { pageIndex: 0, pageSize: Number.MAX_SAFE_INTEGER };
@@ -98,19 +97,6 @@
         target.value = typeof updater === 'function' ? (updater as (old: T) => T)(target.value) : updater;
     }
 
-    // PrimeVue's toggleRowsWithCheckbox: select all takes processedData, the filtered and sorted rows in that order,
-    // which the rowSelection watcher then emits as it is instead of merging.
-    let replacement: string[] | null = null;
-    function toggleAllRows(checked: boolean): void {
-        const ids = checked
-            ? table
-                  .getSortedRowModel()
-                  .flatRows.filter((row) => !row.getIsGrouped())
-                  .map((row) => row.id)
-            : [];
-        replacement = ids;
-        rowSelection.value = Object.fromEntries(ids.map((id) => [id, true]));
-    }
     const selectionColumn = createSelectionColumn<TData>(rowSelection, toggleAllRows);
     const expanderColumn = createExpanderColumn<TData>();
 
@@ -204,6 +190,7 @@
         onExpandedChange: (updater) => apply(expanded, updater),
         onPaginationChange: (updater) => apply(pagination, updater)
     });
+    bindTable(table);
 
     const filterDrafts = useFilterDrafts({
         filters: () => {
@@ -223,40 +210,6 @@
     // start, so when rows are selectable it occupies cell 0.
     const treeCellIndex = computed(() => (props.selectable ? 1 : 0));
 
-    // flatRows, not rows: rows holds only top-level selections, so a selected sub-row would be missing from the model
-    // and the inbound watcher below would then clear it from rowSelection.
-    // A single-selection table reports its rows in the order PrimeVue would hold them, so a key range keeps page order.
-    // A checkbox table keeps PrimeVue's order too (multiSelection.ts); a tree keeps data order, as TreeTable's
-    // selectionKeys have none.
-    watch(rowSelection, (state) => {
-        const order = replacement;
-        replacement = null;
-        const rowsById = table.getCoreRowModel().rowsById;
-        const ids = props.selectionMode === 'single' ? singleSelection.value : props.subRowsKey ? null : order;
-        if (props.selectionMode === 'single' || props.subRowsKey || order) {
-            selection.value = ids ? ids.flatMap((id) => (rowsById[id] ? [rowsById[id].original] : [])) : table.getSelectedRowModel().flatRows.map((row) => row.original);
-            return;
-        }
-        const selectedIds = new Set(Object.keys(state).filter((id) => state[id]));
-        const next = mergeMultipleSelection(selection.value ?? [], selectedIds, table.getCoreRowModel().rows, (row) => String(row[props.rowKey]));
-        // A selection the page set comes back through here unchanged, and re-emitting it would be noise.
-        if (!sameRows(next, selection.value ?? [])) selection.value = next;
-    });
-    // Rows are keyed by rowKey on both sides, so a parent can pre-select or extend the model and see the checkboxes follow.
-    // Only the key list is watched: a deep watch would walk every field of every selected row on each change. Reading
-    // the array through map still tracks an in-place push on a reactive model.
-    watch(
-        () => (selection.value ?? []).map((row) => String(row[props.rowKey])),
-        (keys) => {
-            const held = singleSelection.value ?? [];
-            if (props.selectionMode === 'single' && (keys.length !== held.length || keys.some((key) => !held.includes(key)))) singleSelection.value = keys.length ? keys : null;
-            const next: RowSelectionState = {};
-            for (const key of keys) next[key] = true;
-            const same = Object.keys(next).length === Object.keys(rowSelection.value).length && Object.keys(next).every((key) => rowSelection.value[key]);
-            if (!same) rowSelection.value = next;
-        },
-        { immediate: true }
-    );
     watch(
         () => props.pageSize,
         (size) => table.setPageSize(size)
@@ -397,18 +350,7 @@
         table.toggleAllRowsExpanded(false);
     }
 
-    // Group rows borrow their first leaf's original, so they are dropped to keep an export free of duplicates.
-    function visibleRows(): TData[] {
-        return table
-            .getPrePaginatedRowModel()
-            .rows.filter((row) => !row.getIsGrouped())
-            .map((row) => row.original);
-    }
-
-    // PrimeVue's exportCSV: the filtered and sorted rows of every page, or the selection prop with selectionOnly.
-    function exportCSV(options: ExportCsvOptions = {}): void {
-        downloadCsv(`${props.exportFilename}.csv`, tableCsv(table.getAllLeafColumns(), options.selectionOnly ? selection.value : visibleRows()));
-    }
+    const { visibleRows, exportCSV } = useCsvExport(table, selection, props);
 
     defineExpose({
         table,

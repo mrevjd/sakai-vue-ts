@@ -48,6 +48,8 @@ export interface DataTableColumnMeta {
     exportable?: boolean;
     /** PrimeVue's exportHeader: the column's name in exportCSV, in place of its header. */
     exportHeader?: string;
+    /** PrimeVue's exportFooter: the column's cell in the footer row exportCSV writes after the body. */
+    exportFooter?: string;
 }
 
 export const DEFAULT_MATCH_MODES: Record<DataTableColumnFilter['type'], MatchMode[]> = {

@@ -101,4 +101,60 @@ describe('DataTable exportCSV', () => {
         (wrapper.vm as unknown as Exposed).exportCSV();
         expect(await exported()).toBe('"Name","Price","count","Identifier"\n"\'=cmd()","-1","1","9"\n');
     });
+
+    // PrimeVue's header falls back to the field: a dotted path names the column by that path and resolves the nested
+    // value; a function field's own text is not a name, so the column id stands in.
+    it('names a dotted field and a function field with no header by field and id, with their values', async () => {
+        const nested = helper.columns([helper.accessor('stock.count', {}), helper.accessor((row) => row.price * 2, { id: 'double' })]);
+        const wrapper = make({ columns: nested, paginator: false });
+        (wrapper.vm as unknown as Exposed).exportCSV();
+        expect(await exported()).toBe('"stock.count","double"\n"7","6"\n"1","10"\n"4","4"\n"0","18"\n');
+    });
+
+    it('joins headers, cells and footers with csvSeparator', async () => {
+        const wrapper = make({ csvSeparator: ';', data: [items[0]] });
+        (wrapper.vm as unknown as Exposed).exportCSV();
+        expect(await exported()).toBe('"Name";"Price";"count";"Identifier"\n"banana";"3";"7";"1"\n');
+    });
+
+    // PrimeVue calls exportFunction({ data, field }) for each non-null cell and writes what it returns.
+    it('passes each non-null cell to exportFunction with its field and writes the result', async () => {
+        const calls: { data: unknown; field: unknown }[] = [];
+        const exportFunction = (options: { data: unknown; field: unknown }) => {
+            calls.push(options);
+            return options.field === 'price' ? `$${options.data as number}` : options.data;
+        };
+        const wrapper = make({ exportFunction, data: [{ id: '1', name: 'banana', price: -3, stock: { count: 7 } }] });
+        (wrapper.vm as unknown as Exposed).exportCSV();
+        expect(await exported()).toBe('"Name","Price","count","Identifier"\n"banana","$-3","7","1"\n');
+        expect(calls.map((call) => call.data)).toEqual(['banana', -3, 7, '1']);
+        expect(calls[0]!.field).toBe('name');
+        expect(typeof calls[2]!.field).toBe('function');
+    });
+
+    it('does not call exportFunction for a null cell, and guards a formula it returns', async () => {
+        const seen: unknown[] = [];
+        const exportFunction = ({ data }: { data: unknown }) => {
+            seen.push(data);
+            return `=${String(data)}`;
+        };
+        const columns2 = helper.columns([helper.accessor('name', { header: 'Name' }), helper.accessor('note', { header: 'Note' })]);
+        const wrapper = make({ columns: columns2, exportFunction, data: [{ id: '1', name: 'x', price: 1, stock: { count: 1 } }] });
+        (wrapper.vm as unknown as Exposed).exportCSV();
+        expect(await exported()).toBe('"Name","Note"\n"\'=x",""\n');
+        expect(seen).toEqual(['x']);
+    });
+
+    // generateCSV's footer loop takes every column with exportFooter and exportable not false, field or not.
+    it('writes the exportFooter row after the body, from field and display columns alike', async () => {
+        const withFooters = helper.columns([
+            helper.accessor('name', { header: 'Name', meta: { exportFooter: 'Total' } }),
+            helper.display({ id: 'image', header: 'Image', meta: { exportFooter: 'Images' } }),
+            helper.accessor('price', { header: 'Price', meta: { exportFooter: '14' } }),
+            helper.accessor('note', { header: 'Note', meta: { exportable: false, exportFooter: 'hidden' } })
+        ]);
+        const wrapper = make({ columns: withFooters, data: [items[0]], csvSeparator: ';' });
+        (wrapper.vm as unknown as Exposed).exportCSV();
+        expect(await exported()).toBe('"Name";"Price"\n"banana";"3"\n"Total";"Images";"14"');
+    });
 });
