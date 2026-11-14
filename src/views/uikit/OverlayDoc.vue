@@ -7,14 +7,13 @@
     import { Input } from '@/components/ui/input';
     import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
     import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-    import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
     import { IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, IconCheck, IconExclamationTriangle, IconExternalLink, IconTimes, IconTrash } from '@/components/icons';
     import { useConfirm } from '@/composables/useConfirm';
     import { useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { useToast } from '@/composables/useToast';
+    import { vTooltip } from '@/directives/tooltip';
     import { ProductService } from '@/service/ProductService';
     import type { Product } from '@/service/types';
-    import { formatCurrency } from '@/utils/currency';
 
     type Row = Product & Record<string, unknown>;
 
@@ -48,7 +47,8 @@
             header: 'Image',
             cell: ({ row }) => h('img', { src: `https://primefaces.org/cdn/primevue/images/product/${row.original.image}`, alt: row.original.image, class: 'shadow-sm', style: 'width: 64px' })
         }),
-        helper.accessor('price', { header: 'Price', cell: (ctx) => formatCurrency(ctx.getValue()) })
+        // The original prints the raw number after a dollar sign and a space, unlike Crud's formatted currency.
+        helper.accessor('price', { header: 'Price', cell: (ctx) => `$ ${ctx.getValue() ?? ''}` })
     ]);
 
     onMounted(() => {
@@ -126,18 +126,8 @@
             <div class="card">
                 <div class="font-semibold text-xl mb-4">Tooltip</div>
                 <div class="inline-flex gap-4">
-                    <Tooltip>
-                        <TooltipTrigger as-child>
-                            <Input type="text" placeholder="Username" />
-                        </TooltipTrigger>
-                        <TooltipContent>Your username</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                        <TooltipTrigger as-child>
-                            <Button type="button">Save</Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Click to proceed</TooltipContent>
-                    </Tooltip>
+                    <Input v-tooltip="'Your username'" type="text" placeholder="Username" />
+                    <Button v-tooltip="'Click to proceed'" type="button">Save</Button>
                 </div>
             </div>
         </div>
