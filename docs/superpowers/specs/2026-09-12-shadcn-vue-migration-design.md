@@ -437,3 +437,18 @@ PrimeVue can only be removed once the last page is ported.
    updates the text in phase 8.
 4. Overlay menu mode is kept in phase 7 through a local implementation on top of the shadcn
    Sidebar, since the component has only `offcanvas` and `icon`.
+
+## 11. Decisions after review
+
+Recorded from the user after the Plan 4 parity audits. Each overrides the section it names.
+
+1. 2026-10-12: "This is a one for one replacement so there should be no gaps." No difference from the PrimeVue
+   original is accepted on the grounds that it is cosmetic, that a wrapper never supported it, or that this spec
+   does not name it.
+2. 2026-11-14: "Add the surface scale and reproduce Aura's look." This reverses two statements above:
+   - 5.11's "No custom surface colour scale is added to `@theme`": a `surface` scale (0, 50 to 950) is added,
+     written at runtime from the chosen surface palette, so the original `surface-N` and `dark:surface-N`
+     classes are kept as they were on `main`.
+   - Open point 2's "recognisably distinct but not pixel-identical": components reproduce the PrimeVue preset's
+     design (Aura by default, and Lara and Nora when picked) in sizes, padding, radius, colours, focus rings and
+     states, from the token values of `@primeuix/themes` 2.0.3, the version `main` used.
