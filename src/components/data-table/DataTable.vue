@@ -9,6 +9,7 @@
     import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
     import { cn } from '@/lib/utils';
     import DataTableFilterMenu from './DataTableFilterMenu.vue';
+    import { isClickable, onSelectionRowKeydown, onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
     import { features, type DataTableFeatures } from './features';
     import type { DataTableColumnMeta } from './filters';
 
@@ -26,6 +27,8 @@
             loading?: boolean;
             showGridlines?: boolean;
             rowHover?: boolean;
+            /** PrimeVue's selectionMode="single": a click or Enter selects the row, a second one deselects it. */
+            selectionMode?: 'single';
             globalFilterFields?: string[];
             scrollHeight?: string;
             expandable?: boolean;
@@ -43,6 +46,7 @@
             loading: false,
             showGridlines: false,
             rowHover: false,
+            selectionMode: undefined,
             globalFilterFields: undefined,
             scrollHeight: undefined,
             expandable: false,
@@ -54,7 +58,7 @@
 
     const selection = defineModel<TData[]>('selection', { default: () => [] });
     const globalFilter = defineModel<string>('globalFilter', { default: '' });
-    const emit = defineEmits<{ 'row-click': [row: TData] }>();
+    const emit = defineEmits<{ 'row-click': [row: TData]; 'row-select': [row: TData]; 'row-unselect': [row: TData] }>();
     const slots = useSlots();
 
     const sorting = ref<SortingState>(props.initialSorting);
@@ -130,7 +134,7 @@
             return allColumns.value;
         },
         get enableRowSelection() {
-            return props.selectable;
+            return props.selectable || props.selectionMode !== undefined;
         },
         getRowId: (row: TData) => String(row[props.rowKey]),
         getSubRows: (row: TData) => (props.subRowsKey ? (row[props.subRowsKey] as TData[] | undefined) : undefined),
@@ -231,14 +235,73 @@
         return rows.filter((row) => row.getIsGrouped()).map((group) => ({ header: { row: group.subRows[0]!.original, value: group.getValue(props.groupBy!), count: group.subRows.length }, rows: group.subRows }));
     });
 
-    // Mirrors PrimeVue's isClickable guard: an event that lands on a control inside a row or header is the control's.
-    function isClickable(target: EventTarget | null): boolean {
-        return target instanceof Element && target.closest('button, a, input, textarea, [role=checkbox], [role=radio]') !== null;
+    type TableRowModel = Row<DataTableFeatures, TData>;
+
+    // The data rows rendered on the current page, in order: PrimeVue's rowIndex counts within these.
+    const pageRows = computed<TableRowModel[]>(() => sections.value.flatMap((section) => section.rows));
+
+    // PrimeVue's p-datatable-hoverable: rows highlight on hover with rowHover or a selectionMode, and not otherwise.
+    const hoverable = computed(() => props.rowHover || props.selectionMode !== undefined);
+
+    // The vendored TableRow always hovers, so a row that must not change says its resting background again.
+    function rowHoverClass(resting: string): string {
+        return hoverable.value ? 'hover:bg-accent' : resting;
     }
 
-    function onRowClick(event: MouseEvent, row: TData): void {
+    // PrimeVue binds tabindex -1 on every row. A selectionMode table makes its first row the tab stop while nothing
+    // is selected; a tree makes its first row the stop (in checkbox mode no node counts as selected). Keys and
+    // clicks then move the stop on the DOM, as PrimeVue does.
+    function rowTabindex(row: TableRowModel): number {
+        const first = row.id === pageRows.value[0]?.id;
+        if (props.subRowsKey) return first ? 0 : -1;
+        if (props.selectionMode) return first && selection.value.length === 0 ? 0 : -1;
+        return -1;
+    }
+
+    // TreeTableRow's row semantics; Home and End find a row's level through aria-level.
+    function treeRowAttrs(row: TableRowModel): Record<string, string | number | boolean | undefined> {
+        if (!props.subRowsKey) return {};
+        const siblings = row.getParentRow()?.subRows ?? pageRows.value.filter((candidate) => candidate.depth === 0);
+        return {
+            'aria-level': row.depth + 1,
+            'aria-expanded': row.subRows.length > 0 ? row.getIsExpanded() : undefined,
+            'aria-setsize': siblings.length,
+            'aria-posinset': siblings.indexOf(row) + 1,
+            'aria-checked': props.selectable && row.getIsSelected() ? true : undefined
+        };
+    }
+
+    // PrimeVue's onRowClick, for a click or a key: row-click, then the selection toggle (metaKeySelection is off, so a
+    // second activation of the selected row deselects it), then the tab stop moves to the activated row.
+    function activateRow(event: Event, row: TableRowModel): void {
+        const element = (event.currentTarget as Element | null)?.closest<HTMLElement>('tr[data-selectable-row]');
+        const focused = element?.parentElement?.querySelector<HTMLElement>('tr[data-selectable-row][tabindex="0"]');
+        emit('row-click', row.original);
+        if (props.selectionMode === 'single') {
+            const selected = row.getIsSelected();
+            rowSelection.value = selected ? {} : { [row.id]: true };
+            if (selected) emit('row-unselect', row.original);
+            else emit('row-select', row.original);
+        }
+        if (focused && element) {
+            focused.tabIndex = -1;
+            element.tabIndex = 0;
+        }
+    }
+
+    function onRowClick(event: MouseEvent, row: TableRowModel): void {
         if (isClickable(event.target)) return;
-        emit('row-click', row);
+        if (props.subRowsKey) onTreeRowActivate(event.currentTarget as HTMLElement, props.selectable);
+        activateRow(event, row);
+    }
+
+    function onRowKeydown(event: KeyboardEvent, row: TableRowModel): void {
+        if (props.subRowsKey) {
+            onTreeRowKeydown(event, { depth: row.depth, expanded: row.getIsExpanded(), checkable: props.selectable, toggleChecked: () => row.toggleSelected(!row.getIsSelected()) });
+        } else if (props.selectionMode) {
+            const rows = pageRows.value;
+            onSelectionRowKeydown(event, { rowIndex: rows.indexOf(row), pageLength: rows.length, activate: (index) => activateRow(event, rows[index]!) });
+        }
     }
 
     // meta.sortable false hides the control but leaves TanStack sorting on, so initialSorting can still order rows.
@@ -344,7 +407,7 @@
         >
             <Table>
                 <TableHeader>
-                    <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id">
+                    <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="hover:bg-transparent">
                         <TableHead
                             v-for="header in headerGroup.headers"
                             :key="header.id"
@@ -380,28 +443,38 @@
                 </TableHeader>
                 <TableBody>
                     <!-- PrimeVue's empty row renders the #empty template and nothing else, so with no slot it is blank. -->
-                    <TableRow v-if="table.getRowModel().rows.length === 0" data-slot="data-table-empty">
+                    <TableRow v-if="table.getRowModel().rows.length === 0" :class="rowHoverClass('hover:bg-transparent')" data-slot="data-table-empty">
                         <TableCell :colspan="allColumns.length"><slot name="empty" /></TableCell>
                     </TableRow>
                     <template v-else>
                         <template v-for="(section, index) in sections" :key="index">
-                            <TableRow v-if="section.header" class="bg-muted/50 font-semibold" data-slot="data-table-group-header">
+                            <TableRow v-if="section.header" :class="cn('bg-muted/50 font-semibold', rowHoverClass('hover:bg-muted/50'))" data-slot="data-table-group-header">
                                 <TableCell :colspan="allColumns.length">
                                     <slot name="groupHeader" v-bind="section.header">{{ section.header.value }}</slot>
                                 </TableCell>
                             </TableRow>
                             <template v-for="row in section.rows" :key="row.id">
-                                <!-- The vendored TableRow already hovers subtly (bg-muted/50); rowHover opts into the strong accent highlight. -->
-                                <TableRow :class="cn(props.rowHover && 'hover:bg-accent')" :data-state="row.getIsSelected() ? 'selected' : undefined" :data-depth="row.depth" @click="onRowClick($event, row.original)">
+                                <!-- Selected rows keep their background on hover: the data-state variant outranks hover. -->
+                                <TableRow
+                                    :class="cn('group/row', rowHoverClass('hover:bg-transparent'), props.selectionMode && 'cursor-pointer')"
+                                    :data-state="row.getIsSelected() ? 'selected' : undefined"
+                                    :data-depth="row.depth"
+                                    :data-selectable-row="props.selectionMode ? true : undefined"
+                                    :aria-selected="props.selectionMode ? row.getIsSelected() : undefined"
+                                    :tabindex="rowTabindex(row)"
+                                    v-bind="treeRowAttrs(row)"
+                                    @click="onRowClick($event, row)"
+                                    @keydown="onRowKeydown($event, row)"
+                                >
                                     <TableCell
                                         v-for="(cell, cellIndex) in row.getVisibleCells()"
                                         :key="cell.id"
-                                        :class="cn(pinnedSide(cell.column) && 'sticky z-10 bg-card', (cell.column.columnDef.meta as DataTableColumnMeta | undefined)?.class)"
+                                        :class="cn(pinnedSide(cell.column) && 'sticky z-10 bg-card', pinnedSide(cell.column) && hoverable && 'group-hover/row:bg-accent', (cell.column.columnDef.meta as DataTableColumnMeta | undefined)?.class)"
                                         :data-pinned="pinnedSide(cell.column)"
                                         :style="{ ...pinStyle(cell.column), ...(cellIndex === treeCellIndex && props.subRowsKey && row.depth > 0 ? { paddingLeft: `${row.depth * 1.5 + 0.5}rem` } : undefined) }"
                                     >
                                         <span v-if="cellIndex === treeCellIndex && row.getCanExpand()" class="inline-flex items-center gap-1">
-                                            <Button variant="ghost" size="icon-xs" :aria-label="row.getIsExpanded() ? 'Collapse row' : 'Expand row'" @click="row.toggleExpanded()">
+                                            <Button variant="ghost" size="icon-xs" data-slot="data-table-row-toggle" :aria-label="row.getIsExpanded() ? 'Collapse row' : 'Expand row'" @click="row.toggleExpanded()">
                                                 <IconAngleRight :class="cn('transition-transform', row.getIsExpanded() && 'rotate-90')" />
                                             </Button>
                                             <FlexRender :cell="cell" />
@@ -409,11 +482,11 @@
                                         <FlexRender v-else :cell="cell" />
                                     </TableCell>
                                 </TableRow>
-                                <TableRow v-if="props.expandable && row.getIsExpanded()" :key="`${row.id}-expansion`" data-slot="data-table-expansion">
+                                <TableRow v-if="props.expandable && row.getIsExpanded()" :key="`${row.id}-expansion`" :class="rowHoverClass('hover:bg-transparent')" data-slot="data-table-expansion">
                                     <TableCell :colspan="allColumns.length" class="bg-muted/30 p-0"><slot name="expansion" :row="row.original" /></TableCell>
                                 </TableRow>
                             </template>
-                            <TableRow v-if="section.header && slots.groupFooter" class="bg-muted/30 font-semibold" data-slot="data-table-group-footer">
+                            <TableRow v-if="section.header && slots.groupFooter" :class="cn('bg-muted/30 font-semibold', rowHoverClass('hover:bg-muted/30'))" data-slot="data-table-group-footer">
                                 <TableCell :colspan="allColumns.length"><slot name="groupFooter" v-bind="section.header" /></TableCell>
                             </TableRow>
                         </template>

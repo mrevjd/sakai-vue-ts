@@ -366,6 +366,252 @@ describe('DataTable', () => {
         ).toBe(false);
     });
 
+    // Hover is a class effect only, so the classes are the assertion: PrimeVue's p-datatable-hoverable applies
+    // with rowHover or a selectionMode, and the vendored TableRow's own hover has to be cancelled everywhere else.
+    describe('row hover', () => {
+        function classesOf(wrapper: ReturnType<typeof make>, selector: string): string[][] {
+            return wrapper.findAll(selector).map((el) => el.classes());
+        }
+
+        it('does not hover body or header rows by default, the checkbox column included', () => {
+            for (const wrapper of [make(), make({ selectable: true })]) {
+                for (const classes of classesOf(wrapper, 'tr')) {
+                    expect(classes).toContain('hover:bg-transparent');
+                    expect(classes).not.toContain('hover:bg-muted/50');
+                }
+            }
+        });
+
+        it('hovers body rows with rowHover or selectionMode, and only selectionMode rows get the pointer', () => {
+            for (const classes of classesOf(make({ rowHover: true }), 'tbody tr')) {
+                expect(classes).toContain('hover:bg-accent');
+                expect(classes).not.toContain('cursor-pointer');
+            }
+            for (const classes of classesOf(make({ selectionMode: 'single' }), 'tbody tr')) expect(classes).toEqual(expect.arrayContaining(['hover:bg-accent', 'cursor-pointer']));
+            expect(classesOf(make({ rowHover: true }), 'thead tr')[0]).toContain('hover:bg-transparent');
+        });
+
+        it('highlights pinned cells together with their row when the row hovers', () => {
+            const frozenColumns = helper.columns([helper.accessor('name', { header: 'Name', meta: { frozen: 'left' } }), helper.accessor('price', { header: 'Price' })]);
+            const hovering = mount(DataTable<Product>, { props: { columns: frozenColumns, data: products, rowKey: 'id', rowHover: true } });
+            expect(hovering.get('tbody td[data-pinned=left]').classes()).toContain('group-hover/row:bg-accent');
+            const still = mount(DataTable<Product>, { props: { columns: frozenColumns, data: products, rowKey: 'id' } });
+            expect(still.get('tbody td[data-pinned=left]').classes()).not.toContain('group-hover/row:bg-accent');
+        });
+    });
+
+    async function press(target: Element, code: string, init: KeyboardEventInit = {}): Promise<KeyboardEvent> {
+        const event = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init });
+        target.dispatchEvent(event);
+        await nextTick();
+        return event;
+    }
+
+    describe('single row selection', () => {
+        function mountSingle(extra: Record<string, unknown> = {}) {
+            return make({ selectionMode: 'single', paginator: false, ...extra }, {}, { attachTo: document.body });
+        }
+
+        function rows(wrapper: ReturnType<typeof make>) {
+            return wrapper.findAll('tbody tr[data-depth]');
+        }
+
+        function lastModel(wrapper: ReturnType<typeof make>): string[] {
+            const emitted = wrapper.emitted('update:selection')!;
+            return (emitted[emitted.length - 1]![0] as Product[]).map((p) => p.name);
+        }
+
+        it('selects the clicked row, and a second click on it deselects with row-unselect instead of row-select', async () => {
+            const wrapper = mountSingle();
+            await rows(wrapper)[1]!.trigger('click');
+            expect(lastModel(wrapper)).toEqual(['apple']);
+            expect(rows(wrapper)[1]!.attributes('aria-selected')).toBe('true');
+            expect((wrapper.emitted('row-select')![0]![0] as Product).name).toBe('apple');
+            await rows(wrapper)[2]!.trigger('click');
+            expect(lastModel(wrapper)).toEqual(['cherry']);
+            await rows(wrapper)[2]!.trigger('click');
+            expect(lastModel(wrapper)).toEqual([]);
+            expect(wrapper.emitted('row-select')).toHaveLength(2);
+            expect((wrapper.emitted('row-unselect')![0]![0] as Product).name).toBe('cherry');
+            wrapper.unmount();
+        });
+
+        it('highlights a row the parent already holds in the model', async () => {
+            const wrapper = mountSingle({ selection: [products[3]] });
+            await nextTick();
+            expect(rows(wrapper)[3]!.attributes('data-state')).toBe('selected');
+            wrapper.unmount();
+        });
+
+        it('makes only the first row tabbable while nothing is selected, and no row once one is', async () => {
+            const wrapper = mountSingle();
+            expect(rows(wrapper).map((r) => r.attributes('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1']);
+            const held = mountSingle({ selection: [products[2]] });
+            await nextTick();
+            expect(rows(held).map((r) => r.attributes('tabindex'))).toEqual(['-1', '-1', '-1', '-1', '-1']);
+            wrapper.unmount();
+            held.unmount();
+        });
+
+        it('moves focus and the tab stop with ArrowDown, ArrowUp, End and Home', async () => {
+            const wrapper = mountSingle();
+            const [first, second] = rows(wrapper).map((r) => r.element as HTMLElement);
+            first!.focus();
+            expect((await press(first!, 'ArrowDown')).defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(second);
+            expect([first!.tabIndex, second!.tabIndex]).toEqual([-1, 0]);
+            await press(second!, 'ArrowUp');
+            expect(document.activeElement).toBe(first);
+            await press(first!, 'End');
+            expect(document.activeElement).toBe(rows(wrapper)[4]!.element);
+            await press(document.activeElement!, 'Home');
+            expect(document.activeElement).toBe(first);
+            wrapper.unmount();
+        });
+
+        it('selects the focused row with Enter and toggles it with Space', async () => {
+            const wrapper = mountSingle();
+            const first = rows(wrapper)[0]!.element as HTMLElement;
+            first.focus();
+            expect((await press(first, 'Enter')).defaultPrevented).toBe(true);
+            expect(lastModel(wrapper)).toEqual(['banana']);
+            await press(first, 'Space');
+            expect(lastModel(wrapper)).toEqual([]);
+            wrapper.unmount();
+        });
+
+        it('selects the next row with Shift+ArrowDown', async () => {
+            const wrapper = mountSingle();
+            const first = rows(wrapper)[0]!.element as HTMLElement;
+            first.focus();
+            await press(first, 'ArrowDown', { shiftKey: true });
+            expect(lastModel(wrapper)).toEqual(['apple']);
+            wrapper.unmount();
+        });
+
+        it('hands the tab stop to the selected row on Tab', async () => {
+            const wrapper = mountSingle({ selection: [products[2]] });
+            await nextTick();
+            const first = rows(wrapper)[0]!.element as HTMLElement;
+            first.focus();
+            await press(first, 'Tab');
+            expect(rows(wrapper).map((r) => (r.element as HTMLElement).tabIndex)).toEqual([-1, -1, 0, -1, -1]);
+            wrapper.unmount();
+        });
+
+        it('swallows other keys on a focused row except the copy shortcut', async () => {
+            const wrapper = mountSingle();
+            const first = rows(wrapper)[0]!.element as HTMLElement;
+            first.focus();
+            expect((await press(first, 'KeyA', { ctrlKey: true })).defaultPrevented).toBe(true);
+            expect((await press(first, 'KeyC', { ctrlKey: true })).defaultPrevented).toBe(false);
+            expect(wrapper.emitted('update:selection')).toBeUndefined();
+            wrapper.unmount();
+        });
+
+        it('ignores keys that bubble from inside the row', async () => {
+            const wrapper = mountSingle();
+            const cell = rows(wrapper)[0]!.get('td').element;
+            expect((await press(cell, 'ArrowDown')).defaultPrevented).toBe(false);
+            expect((await press(cell, 'Enter')).defaultPrevented).toBe(false);
+            expect(wrapper.emitted('update:selection')).toBeUndefined();
+            wrapper.unmount();
+        });
+
+        it('leaves rows of a table without selectionMode out of the tab order and keyless', async () => {
+            const wrapper = make({ paginator: false }, {}, { attachTo: document.body });
+            expect(rows(wrapper).map((r) => r.attributes('tabindex'))).toEqual(['-1', '-1', '-1', '-1', '-1']);
+            expect((await press(rows(wrapper)[0]!.element, 'ArrowDown')).defaultPrevented).toBe(false);
+            wrapper.unmount();
+        });
+    });
+
+    // TreeTable's row keys, for a table with sub-rows. banana (id 1) holds one child, 1a.
+    describe('tree row keys', () => {
+        function mountTree() {
+            return make({ selectable: true, subRowsKey: 'children', paginator: false }, {}, { attachTo: document.body });
+        }
+
+        function rows(wrapper: ReturnType<typeof make>): HTMLElement[] {
+            return wrapper.findAll('tbody tr').map((r) => r.element as HTMLElement);
+        }
+
+        it('makes the first row tabbable and marks level, expansion and check state', async () => {
+            const wrapper = mountTree();
+            expect(rows(wrapper).map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1']);
+            expect(rows(wrapper)[0]!.getAttribute('aria-level')).toBe('1');
+            expect(rows(wrapper)[0]!.getAttribute('aria-expanded')).toBe('false');
+            expect(rows(wrapper)[1]!.hasAttribute('aria-expanded')).toBe(false);
+            await wrapper.findAll('tbody [data-slot=checkbox]')[1]!.trigger('click');
+            expect(rows(wrapper)[1]!.getAttribute('aria-checked')).toBe('true');
+            wrapper.unmount();
+        });
+
+        it('moves focus with ArrowDown and ArrowUp, from the row or a control inside it', async () => {
+            const wrapper = mountTree();
+            const [first, second] = rows(wrapper);
+            first!.focus();
+            await press(first!, 'ArrowDown');
+            expect(document.activeElement).toBe(second);
+            expect([first!.tabIndex, second!.tabIndex]).toEqual([-1, 0]);
+            await press(second!.querySelector('[data-slot=checkbox]')!, 'ArrowUp');
+            expect(document.activeElement).toBe(first);
+            wrapper.unmount();
+        });
+
+        // PrimeVue also schedules a move to the next row, but reads event.currentTarget after dispatch, when it is
+        // null, so on the original page focus stays on the row that expanded.
+        it('expands with ArrowRight keeping focus, collapses with ArrowLeft, and ArrowLeft on a child focuses its parent', async () => {
+            const wrapper = mountTree();
+            const first = rows(wrapper)[0]!;
+            first.focus();
+            expect((await press(first, 'ArrowRight')).defaultPrevented).toBe(true);
+            expect(rows(wrapper)[1]!.getAttribute('aria-level')).toBe('2');
+            expect(document.activeElement).toBe(first);
+            const child = rows(wrapper)[1]!;
+            child.focus();
+            await press(child, 'ArrowLeft');
+            expect(document.activeElement).toBe(first);
+            await press(first, 'ArrowLeft');
+            expect(rows(wrapper)).toHaveLength(5);
+            wrapper.unmount();
+        });
+
+        it('focuses the first and last row of the same level with Home and End', async () => {
+            const wrapper = mountTree();
+            const first = rows(wrapper)[0]!;
+            first.focus();
+            await press(first, 'End');
+            expect(document.activeElement).toBe(rows(wrapper)[4]);
+            await press(rows(wrapper)[4]!, 'Home');
+            expect(document.activeElement).toBe(first);
+            wrapper.unmount();
+        });
+
+        it('toggles the row checkbox with Enter and Space, but not when the key comes from a control', async () => {
+            const wrapper = mountTree();
+            const second = rows(wrapper)[1]!;
+            second.focus();
+            expect((await press(second, 'Enter')).defaultPrevented).toBe(true);
+            expect(second.getAttribute('aria-checked')).toBe('true');
+            await press(second, 'Space');
+            expect(second.hasAttribute('aria-checked')).toBe(false);
+            expect((await press(second.querySelector('[data-slot=checkbox]')!, 'Space')).defaultPrevented).toBe(false);
+            expect(second.hasAttribute('aria-checked')).toBe(false);
+            wrapper.unmount();
+        });
+
+        it('hands the tab stop to the first checked row on Tab', async () => {
+            const wrapper = mountTree();
+            await wrapper.findAll('tbody [data-slot=checkbox]')[2]!.trigger('click');
+            const first = rows(wrapper)[0]!;
+            first.focus();
+            await press(first, 'Tab');
+            expect(rows(wrapper).map((r) => r.tabIndex)).toEqual([-1, -1, 0, -1, -1]);
+            wrapper.unmount();
+        });
+    });
+
     it('checks rows that the parent puts in the selection model', async () => {
         const wrapper = make({ selectable: true, selection: [products[1]] });
         await nextTick();

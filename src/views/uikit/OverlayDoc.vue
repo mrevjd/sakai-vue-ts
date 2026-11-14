@@ -25,6 +25,8 @@
     const visibleFull = ref<boolean>(false);
     const products = ref<Row[]>([]);
     const popoverOpen = ref(false);
+    // Held here, outside the popover, so reopening it shows the last pick highlighted, as on the original.
+    const selectedProduct = ref<Row[]>([]);
 
     const toast = useToast();
     const confirmPopup = useConfirm();
@@ -120,7 +122,7 @@
                             <Button type="button">Show</Button>
                         </PopoverTrigger>
                         <PopoverContent class="w-[28rem] p-0">
-                            <DataTable :columns="columns" :data="products" row-key="id" paginator :page-size="5" @row-click="onProductSelect" />
+                            <DataTable v-model:selection="selectedProduct" :columns="columns" :data="products" row-key="id" selection-mode="single" paginator :page-size="5" @row-select="onProductSelect" />
                         </PopoverContent>
                     </Popover>
                 </div>
