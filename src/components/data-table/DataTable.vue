@@ -1,14 +1,15 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
-    import type { Column, ColumnDef, ColumnFiltersState, ColumnPinningState, ColumnVisibilityState, ExpandedState, GroupingState, Header, PaginationState, Row, RowSelectionState, SortingState, Updater } from '@tanstack/vue-table';
+    import type { ColumnDef, ColumnFiltersState, ColumnPinningState, ColumnVisibilityState, ExpandedState, GroupingState, PaginationState, Row, RowSelectionState, SortingState, Updater } from '@tanstack/vue-table';
     import { FlexRender, useTable } from '@tanstack/vue-table';
     import { computed, onMounted, onUpdated, ref, useSlots, watch, type HTMLAttributes } from 'vue';
-    import { IconArrowDown, IconArrowUp, IconSort, IconSpinner } from '@/components/icons';
+    import { IconSpinner } from '@/components/icons';
     import Paginator from '@/components/Paginator.vue';
-    import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+    import { Table, TableBody, TableCell, TableHeader, TableRow } from '@/components/ui/table';
     import { cn } from '@/lib/utils';
     import { createExpanderColumn, createSelectionColumn } from './builtInColumns';
-    import DataTableFilterMenu from './DataTableFilterMenu.vue';
+    import DataTableHeaderCell from './DataTableHeaderCell.vue';
     import DataTableRowToggle from './DataTableRowToggle.vue';
+    import { pinStyle, pinnedSide } from './pinning';
     import { isClickable, onSelectionRowKeydown, onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
     import { shiftSpaceSelection, type SingleSelection } from './singleSelection';
     import { features, type DataTableFeatures } from './features';
@@ -61,6 +62,8 @@
     const globalFilter = defineModel<string>('globalFilter', { default: '' });
     const emit = defineEmits<{ 'row-click': [row: TData]; 'row-select': [row: TData]; 'row-unselect': [row: TData] }>();
     const slots = useSlots();
+    // A column's filter-<id>, filter-clear-<id> and filter-apply-<id> slots are handed to its header cell.
+    const filterSlotNames = computed(() => Object.keys(slots).filter((name) => name.startsWith('filter-')));
 
     const sorting = ref<SortingState>(props.initialSorting);
     const columnFilters = ref<ColumnFiltersState>([]);
@@ -326,61 +329,6 @@
         }
     }
 
-    // meta.sortable false hides the control but leaves TanStack sorting on, so initialSorting can still order rows.
-    function isSortable(column: Column<DataTableFeatures, TData>): boolean {
-        return column.getCanSort() && (column.columnDef.meta as DataTableColumnMeta | undefined)?.sortable !== false;
-    }
-
-    function ariaSort(column: Column<DataTableFeatures, TData>): 'ascending' | 'descending' | 'none' | undefined {
-        if (!isSortable(column)) return undefined;
-        const sorted = column.getIsSorted();
-        return sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none';
-    }
-
-    // PrimeVue's single sort mode: a sorted column flips, any other starts ascending and replaces it.
-    function toggleSort(column: Column<DataTableFeatures, TData>): void {
-        column.toggleSorting(column.getIsSorted() === 'asc');
-    }
-
-    // PrimeVue sorts from a click anywhere in a sortable header cell except the filter button or another control.
-    function onHeaderClick(event: MouseEvent, column: Column<DataTableFeatures, TData>): void {
-        if (isSortable(column) && !isClickable(event.target)) toggleSort(column);
-    }
-
-    // Only a key on the cell itself sorts: preventing Enter or Space bubbling from the filter button would stop
-    // the button opening its menu.
-    function onHeaderKeydown(event: KeyboardEvent, column: Column<DataTableFeatures, TData>): void {
-        if (event.target !== event.currentTarget || !isSortable(column)) return;
-        if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space') {
-            toggleSort(column);
-            event.preventDefault();
-        }
-    }
-
-    function filterOf(column: Column<DataTableFeatures, TData>): DataTableColumnMeta['filter'] | undefined {
-        return (column.columnDef.meta as DataTableColumnMeta | undefined)?.filter;
-    }
-
-    function headerLabel(header: Header<DataTableFeatures, TData, unknown>): string {
-        return typeof header.column.columnDef.header === 'string' ? header.column.columnDef.header : header.column.id;
-    }
-
-    // The checkbox column is always pinned first so it stays visible beside left-frozen columns, but on its
-    // own it must not turn sticky: that would paint bg-card over the row's hover and selected backgrounds.
-    function pinnedSide(column: Column<DataTableFeatures, TData>): 'left' | 'right' | undefined {
-        if (!hasFrozen.value) return undefined;
-        const pinned = column.getIsPinned();
-        return pinned === 'start' ? 'left' : pinned === 'end' ? 'right' : undefined;
-    }
-
-    function pinStyle(column: Column<DataTableFeatures, TData>): Record<string, string> | undefined {
-        if (!hasFrozen.value) return undefined;
-        const side = pinnedSide(column);
-        if (side === 'left') return { left: `${column.getStart('start')}px`, minWidth: `${column.getSize()}px` };
-        if (side === 'right') return { right: `${column.getAfter('end')}px`, minWidth: `${column.getSize()}px` };
-        return { minWidth: `${column.getSize()}px` };
-    }
-
     function clearFilters(): void {
         table.resetColumnFilters();
         globalFilter.value = '';
@@ -431,37 +379,9 @@
             <Table>
                 <TableHeader>
                     <TableRow v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id" class="hover:bg-transparent">
-                        <TableHead
-                            v-for="header in headerGroup.headers"
-                            :key="header.id"
-                            :class="cn(pinnedSide(header.column) && 'sticky z-10 bg-card', isSortable(header.column) && 'cursor-pointer select-none', (header.column.columnDef.meta as DataTableColumnMeta | undefined)?.headerClass)"
-                            :data-pinned="pinnedSide(header.column)"
-                            :style="pinStyle(header.column)"
-                            :tabindex="isSortable(header.column) ? 0 : undefined"
-                            :aria-sort="ariaSort(header.column)"
-                            @click="onHeaderClick($event, header.column)"
-                            @keydown="onHeaderKeydown($event, header.column)"
-                        >
-                            <div v-if="!header.isPlaceholder" class="flex items-center gap-1">
-                                <FlexRender :header="header" />
-                                <span v-if="isSortable(header.column)" class="inline-flex" data-slot="data-table-sort">
-                                    <IconArrowUp v-if="header.column.getIsSorted() === 'asc'" class="size-4" />
-                                    <IconArrowDown v-else-if="header.column.getIsSorted() === 'desc'" class="size-4" />
-                                    <IconSort v-else class="size-4 opacity-50" />
-                                </span>
-                                <DataTableFilterMenu v-if="filterOf(header.column)" :column="header.column" :filter="filterOf(header.column)!" :label="headerLabel(header)" @apply="resetPage">
-                                    <template v-if="slots[`filter-${header.column.id}`]" #default="scope">
-                                        <slot :name="`filter-${header.column.id}`" v-bind="scope" />
-                                    </template>
-                                    <template v-if="slots[`filter-clear-${header.column.id}`]" #clear="scope">
-                                        <slot :name="`filter-clear-${header.column.id}`" v-bind="scope" />
-                                    </template>
-                                    <template v-if="slots[`filter-apply-${header.column.id}`]" #apply="scope">
-                                        <slot :name="`filter-apply-${header.column.id}`" v-bind="scope" />
-                                    </template>
-                                </DataTableFilterMenu>
-                            </div>
-                        </TableHead>
+                        <DataTableHeaderCell v-for="header in headerGroup.headers" :key="header.id" :header="header" :has-frozen="hasFrozen" @filter-apply="resetPage">
+                            <template v-for="name in filterSlotNames" #[name]="scope"><slot :name="name" v-bind="scope" /></template>
+                        </DataTableHeaderCell>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -497,9 +417,15 @@
                                     <TableCell
                                         v-for="(cell, cellIndex) in row.getVisibleCells()"
                                         :key="cell.id"
-                                        :class="cn(pinnedSide(cell.column) && 'sticky z-10 bg-card', pinnedSide(cell.column) && hoverable && 'group-hover/row:bg-accent', (cell.column.columnDef.meta as DataTableColumnMeta | undefined)?.class)"
-                                        :data-pinned="pinnedSide(cell.column)"
-                                        :style="{ ...pinStyle(cell.column), ...(cellIndex === treeCellIndex && props.subRowsKey && row.depth > 0 ? { paddingLeft: `${row.depth * 1.5 + 0.5}rem` } : undefined) }"
+                                        :class="
+                                            cn(
+                                                pinnedSide(cell.column, hasFrozen) && 'sticky z-10 bg-card',
+                                                pinnedSide(cell.column, hasFrozen) && hoverable && 'group-hover/row:bg-accent',
+                                                (cell.column.columnDef.meta as DataTableColumnMeta | undefined)?.class
+                                            )
+                                        "
+                                        :data-pinned="pinnedSide(cell.column, hasFrozen)"
+                                        :style="{ ...pinStyle(cell.column, hasFrozen), ...(cellIndex === treeCellIndex && props.subRowsKey && row.depth > 0 ? { paddingLeft: `${row.depth * 1.5 + 0.5}rem` } : undefined) }"
                                     >
                                         <span v-if="props.subRowsKey && cellIndex === treeCellIndex && row.getCanExpand()" class="inline-flex items-center gap-1">
                                             <DataTableRowToggle :expanded="row.getIsExpanded()" @toggle="row.toggleExpanded()" />
