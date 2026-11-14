@@ -3,7 +3,7 @@
     import { IconAngleDown, IconAngleRight } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
-    import { itemLabel, isDisabled, ICON_CLASS, isVisible, itemStyle, runCommand } from './model';
+    import { groupElementAttrs, itemLabel, isDisabled, ICON_CLASS, isVisible, itemStyle, runCommand } from './model';
     import type { ProcessedMenuItem } from './processed';
     import { actionProps, itemIconProps, itemLabelProps, submenuIconProps } from './slotProps';
 
@@ -69,11 +69,11 @@
                 >
                     <component :is="props.templates.item" :item="p.item" :root="false" :active="isActive(p)" :hasSubmenu="isGroup(p)" :label="itemLabel(p.item)" :props="slotProps(p)" />
                 </div>
-                <button
+                <component
                     v-else-if="isGroup(p)"
-                    type="button"
+                    :is="p.item.url ? 'a' : 'button'"
+                    v-bind="groupElementAttrs(p.item)"
                     tabindex="-1"
-                    :disabled="isDisabled(p.item)"
                     :data-focused="isFocused(p)"
                     :class="cn(itemClass, 'justify-between')"
                     data-slot="panel-menu-item"
@@ -88,7 +88,7 @@
                     <component :is="props.templates.submenuicon" v-if="props.templates.submenuicon" :class="ICON_CLASS" :active="isActive(p)" />
                     <IconAngleDown v-else-if="isActive(p)" v-bind="submenuIconProps()" />
                     <IconAngleRight v-else v-bind="submenuIconProps()" />
-                </button>
+                </component>
                 <MenuItemContent v-else :item="p.item" tabindex="-1" :data-focused="isFocused(p)" :class="itemClass" data-slot="panel-menu-item" @click="onItemClick($event, p)" @mousemove="onItemMouseMove($event, p)">
                     <template v-if="props.templates.itemicon" #icon="iconProps">
                         <component :is="props.templates.itemicon" v-bind="iconProps" />

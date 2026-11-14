@@ -143,9 +143,10 @@
             case 'Space':
                 // Default prevented first, so a button's own Enter or Space activation does not click a second time.
                 // A slotted header has no link of its own to click, so it toggles directly, as PrimeVue's does.
+                // A header with a url clicks its link, as PrimeVue's onHeaderEnterKey clicks its headerlink.
                 event.preventDefault();
                 if (slots.item) onHeaderClick(event, item);
-                else header.click();
+                else (header.querySelector<HTMLElement>(':scope > [data-slot=panel-menu-header-link]') ?? header).click();
                 break;
         }
     }
@@ -178,7 +179,34 @@
                 >
                     <slot name="item" :item="item" :root="true" :active="isItemActive(item)" :hasSubmenu="!!item.items" :label="itemLabel(item)" :props="headerSlotProps()" />
                 </div>
-                <!-- A group header is the toggle, as in PrimeVue: its to/url are ignored and its command runs once per click. -->
+                <!-- PrimeVue's own header: a div role="button" tab stop holding <a :href="url" tabindex="-1"> (no target), group or leaf. A click on the link navigates and bubbles to the header's toggle; Enter and Space click the link. -->
+                <div
+                    v-else-if="item.url"
+                    :id="headerId(index)"
+                    role="button"
+                    :tabindex="isDisabled(item) ? -1 : props.tabindex"
+                    :aria-label="itemLabel(item)"
+                    :aria-expanded="isItemActive(item)"
+                    :aria-controls="item.items ? contentId(index) : undefined"
+                    :aria-disabled="isDisabled(item) || undefined"
+                    :data-active="isItemActive(item)"
+                    :data-disabled="!!isDisabled(item)"
+                    :class="cn(headerClass, 'cursor-pointer', isDisabled(item) && 'pointer-events-none opacity-50', resolve(item.headerClass))"
+                    data-slot="panel-menu-header"
+                    @click="onHeaderClick($event, item)"
+                    @keydown="onHeaderKeyDown($event, item)"
+                >
+                    <a :href="item.url" tabindex="-1" :class="cn('flex w-full items-center gap-2', item.items && 'justify-between')" data-slot="panel-menu-header-link">
+                        <MenuItemContent :item="item" label-only>
+                            <template v-if="slots.headericon" #icon="iconProps"><slot name="headericon" v-bind="iconProps" /></template>
+                        </MenuItemContent>
+                        <slot v-if="item.items" name="submenuicon" :active="isItemActive(item)">
+                            <IconAngleDown v-if="isItemActive(item)" class="size-4 shrink-0" />
+                            <IconAngleRight v-else class="size-4 shrink-0" />
+                        </slot>
+                    </a>
+                </div>
+                <!-- Without a url a group header is a native button and the toggle; its to is ignored, as PrimeVue's header link only reads url, and its command runs once per click. -->
                 <button
                     v-else-if="item.items"
                     :id="headerId(index)"

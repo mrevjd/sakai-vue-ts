@@ -237,3 +237,80 @@ describe('PanelMenu', () => {
         });
     });
 });
+
+// PrimeVue renders every unslotted header as `div role=button` holding `<a :href="url" tabindex="-1">` (no target),
+// and every tree item as `<a :href="url" :target tabindex="-1">`.
+describe('PanelMenu url links (fix round 2)', () => {
+    const urlModel = (command = vi.fn()): MenuModelItem[] => [
+        {
+            label: 'Files',
+            url: 'https://example.test/files',
+            target: '_blank',
+            command,
+            items: [
+                { label: 'Docs', url: 'https://example.test/docs', target: '_blank', items: [{ label: 'Doc' }] },
+                { label: 'Notes', url: 'https://example.test/notes', target: '_self' }
+            ]
+        },
+        { label: 'Home', url: 'https://example.test/home', target: '_blank' },
+        { label: 'Off', url: 'https://example.test/off', disabled: true, items: [{ label: 'X' }] }
+    ];
+
+    it('draws a header with a url as a role=button tab stop holding the url link, with no target, out of the tab order', () => {
+        const wrapper = tracked(mount(PanelMenu, { props: { model: urlModel() } }));
+        for (const [label, url] of [
+            ['Files', 'https://example.test/files'],
+            ['Home', 'https://example.test/home']
+        ]) {
+            const h = header(wrapper, label!);
+            expect(h.attributes('role')).toBe('button');
+            expect(h.attributes('tabindex')).toBe('0');
+            const link = h.get('a');
+            expect(link.attributes('href')).toBe(url);
+            expect(link.attributes('tabindex')).toBe('-1');
+            expect(link.attributes('target')).toBeUndefined();
+        }
+        expect(header(wrapper, 'Off').attributes('tabindex')).toBe('-1');
+        expect(header(wrapper, 'Off').attributes('aria-disabled')).toBe('true');
+    });
+
+    it('toggles a url group header once on click, on Enter and on Space, running its command each time', async () => {
+        const command = vi.fn();
+        const wrapper = tracked(mount(PanelMenu, { props: { model: urlModel(command) }, attachTo: document.body }));
+        const files = header(wrapper, 'Files');
+        await files.get('a').trigger('click');
+        expect(files.attributes('aria-expanded')).toBe('true');
+        expect(command).toHaveBeenCalledTimes(1);
+        (files.element as HTMLElement).focus();
+        await files.trigger('keydown', { code: 'Enter', key: 'Enter' });
+        expect(files.attributes('aria-expanded')).toBe('false');
+        await files.trigger('keydown', { code: 'Space', key: ' ' });
+        expect(files.attributes('aria-expanded')).toBe('true');
+        expect(command).toHaveBeenCalledTimes(3);
+    });
+
+    it('draws tree groups and leaves with a url as links with their href and target, tabindex -1', async () => {
+        const wrapper = tracked(mount(PanelMenu, { props: { model: urlModel() }, attachTo: document.body }));
+        await header(wrapper, 'Files').trigger('click');
+        const link = (label: string) => wrapper.findAll<HTMLElement>('[data-slot=panel-menu-item]').find((i) => i.text() === label)!;
+        for (const [label, url, target] of [
+            ['Docs', 'https://example.test/docs', '_blank'],
+            ['Notes', 'https://example.test/notes', '_self']
+        ]) {
+            const element = link(label!);
+            expect(element.element.tagName).toBe('A');
+            expect(element.attributes('href')).toBe(url);
+            expect(element.attributes('target')).toBe(target);
+            expect(element.attributes('tabindex')).toBe('-1');
+        }
+        await link('Docs').trigger('click');
+        expect(shownItems(wrapper)).toContain('Doc');
+    });
+
+    it('keeps a slotted header as it was: the role=button header with the slot inside and no link of its own', () => {
+        const wrapper = tracked(mount(PanelMenu, { props: { model: urlModel() }, slots: { item: '<template #item="{ label }"><span>{{ label }}</span></template>' } }));
+        const files = header(wrapper, 'Files');
+        expect(files.attributes('role')).toBe('button');
+        expect(files.find('a').exists()).toBe(false);
+    });
+});
