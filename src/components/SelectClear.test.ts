@@ -8,17 +8,18 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // PrimeVue's Select with showClear: the X shows while there is a value and unsets only the value.
 const Harness = defineComponent({
-    components: { Select, SelectClear, SelectContent, SelectItem, SelectTrigger, SelectValue },
+    // Select is a reserved HTML element name, so the root is registered under another name.
+    components: { UiSelect: Select, SelectClear, SelectContent, SelectItem, SelectTrigger, SelectValue },
     props: { initial: { type: String, default: null } },
     setup(props) {
         const value = ref<string | null>(props.initial);
         return { value };
     },
     template: `
-        <Select :model-value="value" @update:model-value="value = $event">
+        <UiSelect :model-value="value" @update:model-value="value = $event">
             <SelectTrigger aria-label="Status"><SelectValue placeholder="Select One" /><SelectClear v-if="value != null" @clear="value = null" /></SelectTrigger>
             <SelectContent><SelectItem value="new">new</SelectItem><SelectItem value="qualified">qualified</SelectItem></SelectContent>
-        </Select>
+        </UiSelect>
     `
 });
 
