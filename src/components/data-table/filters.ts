@@ -142,11 +142,15 @@ const predicates: Record<MatchMode, Predicate> = {
     lte: compare((a, b) => a <= b),
     gt: compare((a, b) => a > b),
     gte: compare((a, b) => a >= b),
-    between: unlessEmpty((cell, value) => {
-        if (!Array.isArray(value) || value.length !== 2) return true;
-        const n = num(cell);
-        return n >= num(value[0]) && n <= num(value[1]);
-    }),
+    // FilterService.between: a missing bound passes every row, a null cell fails, Dates compare by time and
+    // anything else with JS <= (the casts only name the operands; the comparison is JS's own).
+    between: (cell, value) => {
+        const range = value as { 0?: unknown; 1?: unknown } | null | undefined;
+        if (range == null || range[0] == null || range[1] == null) return true;
+        if (cell === undefined || cell === null) return false;
+        if (isDate(cell)) return num(range[0]) <= cell.getTime() && cell.getTime() <= num(range[1]);
+        return (range[0] as number) <= (cell as number) && (cell as number) <= (range[1] as number);
+    },
     dateIs: unlessEmpty((cell, value) => day(cell) !== null && day(cell) === day(value)),
     dateIsNot: unlessEmpty((cell, value) => day(cell) !== null && day(cell) !== day(value)),
     dateBefore: unlessEmpty((cell, value) => {

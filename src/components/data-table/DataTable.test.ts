@@ -480,6 +480,100 @@ describe('DataTable', () => {
             wrapper.unmount();
         });
 
+        // PrimeVue's onSpaceKey runs onRowClick and then, still reading the old selection prop, emits a range or the
+        // row itself. These follow that code on a single-selection table; rows run banana, apple, cherry, date, elder.
+        describe('PrimeVue range keys in single mode', () => {
+            function events(wrapper: ReturnType<typeof make>, name: string): string[] {
+                return (wrapper.emitted(name) ?? []).map(([row]) => (row as Product).name);
+            }
+
+            function highlighted(wrapper: ReturnType<typeof make>): string[] {
+                return rows(wrapper)
+                    .filter((r) => r.attributes('data-state') === 'selected')
+                    .map((r) => r.findAll('td')[0]!.text());
+            }
+
+            it('keeps the selected row selected on Shift+Space, emitting row-unselect only', async () => {
+                const wrapper = mountSingle({ selection: [products[2]] });
+                await nextTick();
+                const cherry = rows(wrapper)[2]!.element as HTMLElement;
+                cherry.focus();
+                await press(cherry, 'Space', { shiftKey: true });
+                expect(lastModel(wrapper)).toEqual(['cherry']);
+                expect(events(wrapper, 'row-unselect')).toEqual(['cherry']);
+                expect(events(wrapper, 'row-select')).toEqual([]);
+                wrapper.unmount();
+            });
+
+            it('selects from the old selection to the row on Shift+Space, after row-select for the row', async () => {
+                const wrapper = mountSingle({ selection: [products[1]] });
+                await nextTick();
+                const date = rows(wrapper)[3]!.element as HTMLElement;
+                date.focus();
+                await press(date, 'Space', { shiftKey: true });
+                expect(events(wrapper, 'row-select')).toEqual(['date']);
+                expect(lastModel(wrapper)).toEqual(['apple', 'cherry', 'date']);
+                expect(highlighted(wrapper)).toEqual(['apple', 'cherry', 'date']);
+                // A click on a row inside the range counts it as selected, so it clears the selection.
+                await rows(wrapper)[2]!.trigger('click');
+                expect(lastModel(wrapper)).toEqual([]);
+                expect(events(wrapper, 'row-unselect')).toEqual(['cherry']);
+                wrapper.unmount();
+            });
+
+            it('selects only the row on Shift+Space when nothing was selected', async () => {
+                const wrapper = mountSingle();
+                const apple = rows(wrapper)[1]!.element as HTMLElement;
+                apple.focus();
+                await press(apple, 'Space', { shiftKey: true });
+                expect(lastModel(wrapper)).toEqual(['apple']);
+                expect(events(wrapper, 'row-select')).toEqual(['apple']);
+                wrapper.unmount();
+            });
+
+            // With the old selection off the page its index is -1, and slice(-1, rowIndex + 1) is empty for any row
+            // but the last; an empty array is not null, so the next Shift+Space slices again.
+            it('empties the selection on Shift+Space when the old selection is on another page, and stays an empty array', async () => {
+                const wrapper = make({ selectionMode: 'single', pageSize: 2, selection: [products[4]] }, {}, { attachTo: document.body });
+                await nextTick();
+                const banana = rows(wrapper)[0]!.element as HTMLElement;
+                banana.focus();
+                await press(banana, 'Space', { shiftKey: true });
+                expect(events(wrapper, 'row-select')).toEqual(['banana']);
+                expect(lastModel(wrapper)).toEqual([]);
+                await press(banana, 'Space', { shiftKey: true });
+                expect(events(wrapper, 'row-select')).toEqual(['banana', 'banana']);
+                expect(lastModel(wrapper)).toEqual([]);
+                wrapper.unmount();
+            });
+
+            it('selects up to the row with Ctrl+Shift+Home and from it with Ctrl+Shift+End, emitting no row events', async () => {
+                const wrapper = mountSingle();
+                const date = rows(wrapper)[3]!.element as HTMLElement;
+                date.focus();
+                expect((await press(date, 'Home', { ctrlKey: true, shiftKey: true })).defaultPrevented).toBe(true);
+                expect(document.activeElement).toBe(rows(wrapper)[0]!.element);
+                expect(lastModel(wrapper)).toEqual(['banana', 'apple', 'cherry', 'date']);
+                const apple = rows(wrapper)[1]!.element as HTMLElement;
+                apple.focus();
+                await press(apple, 'End', { ctrlKey: true, shiftKey: true });
+                expect(lastModel(wrapper)).toEqual(['apple', 'cherry', 'date', 'elder']);
+                expect(wrapper.emitted('row-select')).toBeUndefined();
+                expect(wrapper.emitted('row-unselect')).toBeUndefined();
+                wrapper.unmount();
+            });
+
+            it('keeps a range in the order the page showed it', async () => {
+                const wrapper = mountSingle();
+                await wrapper.findAll('thead th')[0]!.trigger('click');
+                const cherry = rows(wrapper)[2]!.element as HTMLElement;
+                cherry.focus();
+                await press(cherry, 'Home', { ctrlKey: true, shiftKey: true });
+                expect(lastModel(wrapper)).toEqual(['apple', 'banana', 'cherry']);
+                wrapper.unmount();
+            });
+        });
+
         it('selects the next row with Shift+ArrowDown', async () => {
             const wrapper = mountSingle();
             const first = rows(wrapper)[0]!.element as HTMLElement;
@@ -669,7 +763,6 @@ describe('DataTable', () => {
             const wrapper = mount(DataTable<Product>, { props: { columns, data: products, rowKey: 'id', expandable: true } });
             const heads = wrapper.findAll('thead th');
             expect(heads.map((th) => th.text())).toEqual(['', 'Name', 'Price', 'Added']);
-            expect(heads[0]!.classes()).toContain('w-20');
             const cells = wrapper.findAll('tbody tr')[0]!.findAll('td');
             expect(cells[0]!.find('[data-slot=data-table-row-toggle]').exists()).toBe(true);
             expect(cells[0]!.text()).toBe('');

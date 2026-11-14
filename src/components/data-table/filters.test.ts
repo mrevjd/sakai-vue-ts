@@ -93,6 +93,18 @@ describe('matchModeFns', () => {
         expect(run('anything', { matchMode: 'notEquals', value: undefined })).toBe(true);
     });
 
+    // FilterService.between: a missing bound passes every row, a null cell fails, values compare with <=.
+    it('matches between as FilterService does', () => {
+        expect(run(null, { matchMode: 'between', value: [0, 100] })).toBe(false);
+        expect(run(undefined, { matchMode: 'between', value: [0, 100] })).toBe(false);
+        expect(run(500, { matchMode: 'between', value: [null, 100] })).toBe(true);
+        expect(run(-5, { matchMode: 'between', value: [0, undefined] })).toBe(true);
+        expect(run(null, { matchMode: 'between', value: [null, 100] })).toBe(true);
+        expect(run(0, { matchMode: 'between', value: [0, 0] })).toBe(true);
+        expect(run(new Date(2024, 0, 2), { matchMode: 'between', value: [new Date(2024, 0, 1), new Date(2024, 0, 3)] })).toBe(true);
+        expect(run(new Date(2024, 0, 5), { matchMode: 'between', value: [new Date(2024, 0, 1), new Date(2024, 0, 3)] })).toBe(false);
+    });
+
     it('exposes one function per match mode', () => {
         expect(Object.keys(matchModeFns).sort()).toEqual(['between', 'contains', 'dateAfter', 'dateBefore', 'dateIs', 'dateIsNot', 'endsWith', 'equals', 'gt', 'gte', 'in', 'lt', 'lte', 'notContains', 'notEquals', 'startsWith']);
     });

@@ -29,6 +29,10 @@ export interface SelectionRowKeys {
     pageLength: number;
     /** PrimeVue's onRowClick for the rendered row at an index, called with this key event. */
     activate: (index: number) => void;
+    /** The Shift branch of onSpaceKey, which runs after `activate`. */
+    shiftSpace: () => void;
+    /** Ctrl+Shift+Home and End emit the page's rows from `start` up to, not including, `end` as the selection. */
+    selectSlice: (start: number, end: number) => void;
 }
 
 /** Keys on a row of a selectionMode table. Only keys on the row itself count, as PrimeVue binds keydown.self. */
@@ -53,6 +57,7 @@ export function onSelectionRowKeydown(event: KeyboardEvent, keys: SelectionRowKe
         case 'Home': {
             const first = row.closest('table')?.querySelector<HTMLElement>(SELECTABLE_ROW);
             if (first) focusRowChange(row, first);
+            if (event.ctrlKey && event.shiftKey) keys.selectSlice(0, keys.rowIndex + 1);
             event.preventDefault();
             break;
         }
@@ -60,13 +65,18 @@ export function onSelectionRowKeydown(event: KeyboardEvent, keys: SelectionRowKe
             const all = row.closest('table')?.querySelectorAll<HTMLElement>(SELECTABLE_ROW);
             const last = all?.[all.length - 1];
             if (last) focusRowChange(row, last);
+            if (event.ctrlKey && event.shiftKey) keys.selectSlice(keys.rowIndex, keys.pageLength);
             event.preventDefault();
             break;
         }
         case 'Enter':
         case 'NumpadEnter':
+            keys.activate(keys.rowIndex);
+            event.preventDefault();
+            break;
         case 'Space':
             keys.activate(keys.rowIndex);
+            if (event.shiftKey) keys.shiftSpace();
             event.preventDefault();
             break;
         case 'Tab':

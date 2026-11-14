@@ -10,6 +10,7 @@
     import DataTableFilterMenu from './DataTableFilterMenu.vue';
     import DataTableRowToggle from './DataTableRowToggle.vue';
     import { isClickable, onSelectionRowKeydown, onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
+    import { shiftSpaceSelection, type SingleSelection } from './singleSelection';
     import { features, type DataTableFeatures } from './features';
     import type { DataTableColumnMeta } from './filters';
 
@@ -64,6 +65,12 @@
     const sorting = ref<SortingState>(props.initialSorting);
     const columnFilters = ref<ColumnFiltersState>([]);
     const rowSelection = ref<RowSelectionState>({});
+    // With selectionMode single, rowSelection follows this copy of PrimeVue's selection prop (see singleSelection.ts).
+    const singleSelection = ref<SingleSelection>(null);
+    function setSingleSelection(ids: SingleSelection): void {
+        singleSelection.value = ids;
+        rowSelection.value = Object.fromEntries((ids ?? []).map((id) => [id, true]));
+    }
     const expanded = ref<ExpandedState>({});
     const pagination = ref<PaginationState>({ pageIndex: 0, pageSize: props.pageSize });
     const ALL_ROWS: PaginationState = { pageIndex: 0, pageSize: Number.MAX_SAFE_INTEGER };
@@ -171,8 +178,11 @@
 
     // flatRows, not rows: rows holds only top-level selections, so a selected sub-row would be missing from the model
     // and the inbound watcher below would then clear it from rowSelection.
+    // A single-selection table reports its rows in the order PrimeVue would hold them, so a key range keeps page order.
     watch(rowSelection, () => {
-        selection.value = table.getSelectedRowModel().flatRows.map((row) => row.original);
+        const ids = props.selectionMode === 'single' ? singleSelection.value : null;
+        const rowsById = table.getCoreRowModel().rowsById;
+        selection.value = ids ? ids.flatMap((id) => (rowsById[id] ? [rowsById[id].original] : [])) : table.getSelectedRowModel().flatRows.map((row) => row.original);
     });
     // Rows are keyed by rowKey on both sides, so a parent can pre-select or extend the model and see the checkboxes follow.
     // Only the key list is watched: a deep watch would walk every field of every selected row on each change. Reading
@@ -180,6 +190,8 @@
     watch(
         () => (selection.value ?? []).map((row) => String(row[props.rowKey])),
         (keys) => {
+            const held = singleSelection.value ?? [];
+            if (props.selectionMode === 'single' && (keys.length !== held.length || keys.some((key) => !held.includes(key)))) singleSelection.value = keys.length ? keys : null;
             const next: RowSelectionState = {};
             for (const key of keys) next[key] = true;
             const same = Object.keys(next).length === Object.keys(rowSelection.value).length && Object.keys(next).every((key) => rowSelection.value[key]);
@@ -274,8 +286,9 @@
         const focused = element?.parentElement?.querySelector<HTMLElement>('tr[data-selectable-row][tabindex="0"]');
         emit('row-click', row.original);
         if (props.selectionMode === 'single') {
+            // A row inside a key range counts as selected too, as PrimeVue's isSelected searches an array selection.
             const selected = row.getIsSelected();
-            rowSelection.value = selected ? {} : { [row.id]: true };
+            setSingleSelection(selected ? null : [row.id]);
             if (selected) emit('row-unselect', row.original);
             else emit('row-select', row.original);
         }
@@ -295,8 +308,21 @@
         if (props.subRowsKey) {
             onTreeRowKeydown(event, { depth: row.depth, expanded: row.getIsExpanded(), checkable: props.selectable, toggleChecked: () => row.toggleSelected(!row.getIsSelected()) });
         } else if (props.selectionMode) {
+            // PrimeVue's handlers read the selection prop, which its own emits do not change until the next render.
+            const before = singleSelection.value;
             const rows = pageRows.value;
-            onSelectionRowKeydown(event, { rowIndex: rows.indexOf(row), pageLength: rows.length, activate: (index) => activateRow(event, rows[index]!) });
+            const rowIndex = rows.indexOf(row);
+            const ids = rows.map((candidate) => candidate.id);
+            onSelectionRowKeydown(event, {
+                rowIndex,
+                pageLength: rows.length,
+                activate: (index) => activateRow(event, rows[index]!),
+                shiftSpace: () => {
+                    const next = shiftSpaceSelection(before, ids, rowIndex);
+                    if (next !== undefined) setSingleSelection(next);
+                },
+                selectSlice: (start, end) => setSingleSelection(ids.slice(start, end))
+            });
         }
     }
 
