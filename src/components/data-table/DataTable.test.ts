@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
+import { withoutTouch } from '@/test/touch';
 import { createColumns, DataTable } from './index';
 
 interface Product extends Record<string, unknown> {
@@ -1071,6 +1072,51 @@ describe('DataTable', () => {
             await nextTick();
             expect(comboboxes(/^Match mode for rule/).map((box) => box.textContent!.trim())).toEqual(['Equals', 'Equals']);
             wrapper.unmount();
+        });
+    });
+
+    // PrimeVue's ColumnFilter hides on a scroll of any scrollable ancestor of its button and on a window resize.
+    describe('filter menu scroll and resize', () => {
+        function mountInScroller() {
+            // An inline overflow, since jsdom computes no stylesheet for the table's own overflow-auto class.
+            const scroller = document.createElement('div');
+            scroller.style.overflow = 'auto';
+            document.body.appendChild(scroller);
+            const host = document.createElement('div');
+            scroller.appendChild(host);
+            return { scroller, wrapper: make({ paginator: false }, {}, { attachTo: host }) };
+        }
+
+        function menuOpen(): boolean {
+            return document.body.querySelector('[data-slot=data-table-filter-menu]') !== null;
+        }
+
+        it('closes when a scrollable ancestor scrolls, keeping the draft', async () => {
+            const { scroller, wrapper } = mountInScroller();
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            await settle();
+            const input = document.body.querySelector<HTMLInputElement>('[data-slot=data-table-filter-value]')!;
+            input.value = 'ch';
+            input.dispatchEvent(new Event('input'));
+            scroller.dispatchEvent(new Event('scroll'));
+            await settle();
+            expect(menuOpen()).toBe(false);
+            expect(wrapper.findAll('tbody tr')).toHaveLength(5);
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            expect(document.body.querySelector<HTMLInputElement>('[data-slot=data-table-filter-value]')!.value).toBe('ch');
+            wrapper.unmount();
+            scroller.remove();
+        });
+
+        it('closes on a window resize on a device without touch', async () => {
+            const { scroller, wrapper } = mountInScroller();
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            await settle();
+            await withoutTouch(() => window.dispatchEvent(new Event('resize')));
+            await settle();
+            expect(menuOpen()).toBe(false);
+            wrapper.unmount();
+            scroller.remove();
         });
     });
 

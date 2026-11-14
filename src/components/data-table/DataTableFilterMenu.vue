@@ -1,11 +1,13 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
     import type { Column } from '@tanstack/vue-table';
-    import { computed, ref } from 'vue';
+    import { unrefElement } from '@vueuse/core';
+    import { computed, ref, useTemplateRef } from 'vue';
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
     import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
     import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { IconFilter, IconPlus, IconTrash } from '@/components/icons';
+    import { useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { cn } from '@/lib/utils';
     import type { DataTableFeatures } from './features';
     import { matchModesOf, type FilterDrafts } from './filterDrafts';
@@ -28,6 +30,12 @@
 
     // The draft is the table's, not the menu's, so closing the menu keeps it, as PrimeVue's menu display does.
     const open = ref(false);
+    const trigger = useTemplateRef('trigger');
+    useHideOnScrollOrResize(
+        () => unrefElement(trigger),
+        open,
+        () => (open.value = false)
+    );
     const id = computed(() => props.column.id);
     const draft = computed(() => props.drafts.get(id.value));
 
@@ -68,7 +76,7 @@
 <template>
     <Popover v-model:open="open">
         <PopoverTrigger as-child>
-            <Button variant="ghost" size="icon-xs" :class="cn(active && 'text-primary')" :aria-label="`Filter ${props.label}`" :data-active="active || undefined">
+            <Button ref="trigger" variant="ghost" size="icon-xs" :class="cn(active && 'text-primary')" :aria-label="`Filter ${props.label}`" :data-active="active || undefined">
                 <!-- PrimeVue swaps FilterIcon for FilterFillIcon on an active filter; filling the outline glyph draws it. -->
                 <IconFilter :class="cn('size-3.5', active && 'fill-current')" />
             </Button>

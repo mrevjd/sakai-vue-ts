@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, isProxy } from 'vue';
 import { closeConfirm, confirmState, requireConfirm } from '@/composables/useConfirm';
+import { withoutTouch } from '@/test/touch';
 import ConfirmDialogHost from './ConfirmDialogHost.vue';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -72,5 +73,41 @@ describe('ConfirmDialogHost', () => {
         expect(accept).toHaveBeenCalledTimes(1);
         expect(confirmState.visible).toBe(false);
         wrapper.unmount();
+    });
+
+    // PrimeVue's ConfirmPopup sets visible false on these, without calling accept or reject.
+    describe('popover scroll and resize', () => {
+        async function openOnScrolledTarget(reject: () => void) {
+            const scroller = document.createElement('div');
+            scroller.style.overflowY = 'auto';
+            const anchor = document.createElement('button');
+            scroller.appendChild(anchor);
+            document.body.appendChild(scroller);
+            const wrapper = mount(ConfirmDialogHost, { attachTo: document.body });
+            requireConfirm({ target: anchor, message: 'Proceed?', reject });
+            await settle();
+            expect(document.body.querySelector('[data-slot=confirm-popover]')).not.toBeNull();
+            return { scroller, wrapper };
+        }
+
+        it('closes without rejecting when a scrollable ancestor of the target scrolls', async () => {
+            const reject = vi.fn();
+            const { scroller, wrapper } = await openOnScrolledTarget(reject);
+            scroller.dispatchEvent(new Event('scroll'));
+            await settle();
+            expect(confirmState.visible).toBe(false);
+            expect(reject).not.toHaveBeenCalled();
+            wrapper.unmount();
+        });
+
+        it('closes without rejecting on a window resize on a device without touch', async () => {
+            const reject = vi.fn();
+            const { wrapper } = await openOnScrolledTarget(reject);
+            await withoutTouch(() => window.dispatchEvent(new Event('resize')));
+            await settle();
+            expect(confirmState.visible).toBe(false);
+            expect(reject).not.toHaveBeenCalled();
+            wrapper.unmount();
+        });
     });
 });

@@ -2,7 +2,8 @@
     import { computed, shallowRef, watch } from 'vue';
     import { Button } from '@/components/ui/button';
     import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
-    import { acceptConfirm, confirmState, rejectConfirm, type ConfirmOptions } from '@/composables/useConfirm';
+    import { acceptConfirm, closeConfirm, confirmState, rejectConfirm, type ConfirmOptions } from '@/composables/useConfirm';
+    import { useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
 
     // Settling nulls the shared options before the popover has animated out, so the last targeted request is kept
     // here for the anchor and the content until the exit animation is over (see onClosed).
@@ -16,6 +17,9 @@
     );
 
     const open = computed(() => confirmState.visible && Boolean(confirmState.options?.target));
+
+    // PrimeVue's ConfirmPopup only sets visible false on these, calling neither accept nor reject.
+    useHideOnScrollOrResize(() => shown.value?.target, open, closeConfirm);
 
     // Outside clicks and Escape reject, matching PrimeVue's ConfirmPopup; the buttons settle the state themselves.
     function onOpenChange(next: boolean): void {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-    import { h, onMounted, ref } from 'vue';
+    import { unrefElement } from '@vueuse/core';
+    import { h, onMounted, ref, useTemplateRef } from 'vue';
     import { createColumns, DataTable } from '@/components/data-table';
     import { Button } from '@/components/ui/button';
     import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -9,6 +10,7 @@
     import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
     import { IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, IconCheck, IconExclamationTriangle, IconExternalLink, IconTimes, IconTrash } from '@/components/icons';
     import { useConfirm } from '@/composables/useConfirm';
+    import { useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { useToast } from '@/composables/useToast';
     import { ProductService } from '@/service/ProductService';
     import type { Product } from '@/service/types';
@@ -25,6 +27,13 @@
     const visibleFull = ref<boolean>(false);
     const products = ref<Row[]>([]);
     const popoverOpen = ref(false);
+    // PrimeVue's Popover hides when a scrollable ancestor of its target scrolls or the window resizes.
+    const popoverTrigger = useTemplateRef('popoverTrigger');
+    useHideOnScrollOrResize(
+        () => unrefElement(popoverTrigger),
+        popoverOpen,
+        () => (popoverOpen.value = false)
+    );
     // Held here, outside the popover, so reopening it shows the last pick highlighted, as on the original.
     const selectedProduct = ref<Row[]>([]);
 
@@ -119,7 +128,7 @@
                 <div class="flex flex-wrap gap-2">
                     <Popover v-model:open="popoverOpen">
                         <PopoverTrigger as-child>
-                            <Button type="button">Show</Button>
+                            <Button ref="popoverTrigger" type="button">Show</Button>
                         </PopoverTrigger>
                         <PopoverContent class="w-[28rem] p-0">
                             <DataTable v-model:selection="selectedProduct" :columns="columns" :data="products" row-key="id" selection-mode="single" paginator :page-size="5" @row-select="onProductSelect" />
