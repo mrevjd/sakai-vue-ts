@@ -80,7 +80,12 @@
     // PrimeVue's Menu calls the command with the Menuitem's event, so it carries the item's element id too.
     function onItemClick(event: MenuItemEvent): void {
         const { item } = event;
-        if (isDisabled(item)) return;
+        // PrimeVue relies on pointer-events: none here, but an assistive-technology click still arrives, so a disabled
+        // url item cancels it too and its href is never followed.
+        if (isDisabled(item)) {
+            event.originalEvent.preventDefault();
+            return;
+        }
         item.command?.(event);
         if (overlayVisible.value) hide();
         if (!props.popup && focusedOptionIndex.value !== event.id) focusedOptionIndex.value = event.id;

@@ -28,7 +28,12 @@
 
     // PrimeVue's disabled items take no pointer events (its `.p-disabled` rule), so they report nothing here.
     function onItemClick(event: Event, p: ProcessedMenuItem): void {
-        if (isDisabled(p.item)) return;
+        // PrimeVue relies on pointer-events: none here, but an assistive-technology click still arrives, so a disabled
+        // url item cancels it too and its href is never followed.
+        if (isDisabled(p.item)) {
+            event.preventDefault();
+            return;
+        }
         runCommand(p.item, event);
         emit('itemToggle', { processedItem: p, expanded: !isActive(p) });
     }

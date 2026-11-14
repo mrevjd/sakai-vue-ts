@@ -274,23 +274,67 @@ describe('PanelMenu url links (fix round 2)', () => {
         expect(header(wrapper, 'Off').attributes('aria-disabled')).toBe('true');
     });
 
-    it('toggles a url group header once on click, on Enter and on Space, running its command each time', async () => {
+    // The listener on the inner link counts its clicks and cancels them, so jsdom does not try to navigate.
+    const countClicks = (element: Element) => {
+        const clicks = vi.fn((event: Event) => event.preventDefault());
+        element.addEventListener('click', clicks);
+        return clicks;
+    };
+
+    it('toggles a url group header once on click, on Enter and on Space, each key clicking the inner link once', async () => {
         const command = vi.fn();
         const wrapper = tracked(mount(PanelMenu, { props: { model: urlModel(command) }, attachTo: document.body }));
         const files = header(wrapper, 'Files');
+        const linkClicks = countClicks(files.get('a').element);
         await files.get('a').trigger('click');
         expect(files.attributes('aria-expanded')).toBe('true');
         expect(command).toHaveBeenCalledTimes(1);
+        expect(linkClicks).toHaveBeenCalledTimes(1);
         (files.element as HTMLElement).focus();
         await files.trigger('keydown', { code: 'Enter', key: 'Enter' });
+        expect(linkClicks).toHaveBeenCalledTimes(2);
         expect(files.attributes('aria-expanded')).toBe('false');
         await files.trigger('keydown', { code: 'Space', key: ' ' });
+        expect(linkClicks).toHaveBeenCalledTimes(3);
         expect(files.attributes('aria-expanded')).toBe('true');
         expect(command).toHaveBeenCalledTimes(3);
     });
 
+    it('leaves a disabled url header shut on a click of its link, running no command', async () => {
+        const command = vi.fn();
+        const model = urlModel(command);
+        model[2] = { ...model[2]!, command };
+        const wrapper = tracked(mount(PanelMenu, { props: { model }, attachTo: document.body }));
+        const off = header(wrapper, 'Off');
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+        off.get('a').element.dispatchEvent(event);
+        await wrapper.vm.$nextTick();
+        expect(event.defaultPrevented).toBe(true);
+        expect(command).not.toHaveBeenCalled();
+        expect(off.attributes('aria-expanded')).toBe('false');
+    });
+
+    it('opens a url tree group with Enter, clicking its link once', async () => {
+        const wrapper = tracked(mount(PanelMenu, { props: { model: urlModel() }, attachTo: document.body }));
+        const files = header(wrapper, 'Files');
+        files.get('a').element.addEventListener('click', (event) => event.preventDefault());
+        await files.get('a').trigger('click');
+        const docs = wrapper.findAll<HTMLElement>('[data-slot=panel-menu-item]').find((i) => i.text() === 'Docs')!;
+        const docsClicks = countClicks(docs.element);
+        const tree = wrapper.get('[role=tree]');
+        (tree.element as HTMLElement).focus();
+        await wrapper.vm.$nextTick();
+        expect(document.getElementById(tree.attributes('aria-activedescendant')!)?.getAttribute('aria-label')).toBe('Docs');
+        await tree.trigger('keydown', { code: 'Enter', key: 'Enter' });
+        expect(docsClicks).toHaveBeenCalledTimes(1);
+        expect(shownItems(wrapper)).toContain('Doc');
+    });
+
     it('draws tree groups and leaves with a url as links with their href and target, tabindex -1', async () => {
         const wrapper = tracked(mount(PanelMenu, { props: { model: urlModel() }, attachTo: document.body }));
+        header(wrapper, 'Files')
+            .get('a')
+            .element.addEventListener('click', (event) => event.preventDefault());
         await header(wrapper, 'Files').trigger('click');
         const link = (label: string) => wrapper.findAll<HTMLElement>('[data-slot=panel-menu-item]').find((i) => i.text() === label)!;
         for (const [label, url, target] of [

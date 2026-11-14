@@ -8,10 +8,17 @@ import type { MenuModelItem } from './model';
 
 const startPath = window.location.pathname;
 
+const cancelNavigation = (event: Event) => event.preventDefault();
+
 afterEach(() => {
     unmountTracked();
+    document.removeEventListener('click', cancelNavigation);
     window.history.replaceState(null, '', startPath);
 });
+
+// Clicking a `#` crumb makes jsdom attempt a navigation it does not implement. A document listener cancels the click
+// after the component's own handler has run, so nothing under test changes.
+const stopNavigation = () => document.addEventListener('click', cancelNavigation);
 
 // main's MenuDoc breadcrumb, on main's MenuDoc route.
 const home: MenuModelItem = { icon: IconHome, to: '/' };
@@ -20,7 +27,8 @@ const items = (): MenuModelItem[] => [{ label: 'Computer' }, { label: 'Notebook'
 function setup(props: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) {
     window.history.replaceState(null, '', '/uikit/menu');
     // No router plugin: PrimeVue's Breadcrumb renders plain anchors and never navigates through the router.
-    return tracked(mount(AppBreadcrumb, { props: { home, model: items(), ...props }, slots: slots as never }));
+    // Attached, so a click reaches the document listener stopNavigation adds.
+    return tracked(mount(AppBreadcrumb, { props: { home, model: items(), ...props }, slots: slots as never, attachTo: document.body }));
 }
 
 const links = (wrapper: ReturnType<typeof setup>) => wrapper.findAll('[data-slot=breadcrumb-link]');
@@ -60,6 +68,7 @@ describe('AppBreadcrumb (PrimeVue Breadcrumb, B36)', () => {
     });
 
     it('runs an item command with the click event and the item', async () => {
+        stopNavigation();
         const command = vi.fn();
         const crumb = { label: 'Notebook', command };
         const wrapper = setup({ model: [crumb, { label: 'Item' }] });
@@ -96,6 +105,7 @@ describe('AppBreadcrumb (PrimeVue Breadcrumb, B36)', () => {
     });
 
     it('draws the item slot with the item, label and an action bundle carrying the click and aria-current', async () => {
+        stopNavigation();
         const command = vi.fn();
         const seen: string[] = [];
         const wrapper = setup(

@@ -33,7 +33,12 @@
     // A ruled departure: PrimeVue's BreadcrumbItem defines disabled() but never reads it, so its disabled crumbs still
     // run their command. Here a disabled crumb is inert, as PrimeVue's other menus make a disabled item.
     function onClick(item: MenuModelItem, event: Event): void {
-        if (isMenuItemDisabled(item)) return;
+        // The click is cancelled too: an assistive-technology click arrives whatever the pointer-events, and would
+        // otherwise follow the href.
+        if (isMenuItemDisabled(item)) {
+            event.preventDefault();
+            return;
+        }
         item.command?.({ originalEvent: event, item });
     }
 
