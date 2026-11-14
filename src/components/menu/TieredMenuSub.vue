@@ -1,15 +1,20 @@
 <script setup lang="ts">
+    import type { Slots } from 'vue';
     import { IconAngleRight } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
-    import { isVisible, runCommand } from './model';
+    import { ICON_CLASS, isVisible, runCommand } from './model';
     import type { ProcessedMenuItem, ProcessedMenuItemEvent } from './processed';
+    import { actionProps, ITEM_ICON_PROPS, ITEM_LABEL_PROPS, SUBMENU_ICON_PROPS } from './slotProps';
 
     // One level of PrimeVue's TieredMenuSub. It only renders and reports; TieredMenu owns the open path and focus.
+    // `templates` are the TieredMenu's slots, handed down every level as PrimeVue does. With an `item` slot a
+    // wrapper takes the menuitem role, the ids and the handlers (PrimeVue's item content element) and the slot
+    // draws what is inside it.
     defineOptions({ name: 'TieredMenuSub' });
     // `tabindex` defaults to 0 as PrimeVue's does, and only the root list is passed one, so every open nested list
     // renders tabindex="0" exactly as PrimeVue's do.
-    const props = withDefaults(defineProps<{ menuId: string; focusedItemId?: string | null; items: ProcessedMenuItem[]; level: number; activeItemPath: ProcessedMenuItem[]; tabindex?: number; class?: string }>(), {
+    const props = withDefaults(defineProps<{ menuId: string; focusedItemId?: string | null; items: ProcessedMenuItem[]; level: number; activeItemPath: ProcessedMenuItem[]; templates: Slots; tabindex?: number; class?: string }>(), {
         focusedItemId: null,
         tabindex: 0,
         class: undefined
@@ -36,7 +41,10 @@
         if (!p.item.disabled) emit('itemMousemove', { originalEvent: event, processedItem: p });
     }
 
-    const itemClass = 'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted data-[focused=true]:bg-muted focus-visible:outline-none disabled:opacity-50';
+    const stateClass = 'rounded-md hover:bg-muted data-[focused=true]:bg-muted focus-visible:outline-none disabled:opacity-50';
+    const layoutClass = 'flex w-full items-center gap-2 px-3 py-2 text-left text-sm';
+    const itemClass = cn(layoutClass, stateClass);
+    const slotProps = (p: ProcessedMenuItem) => ({ action: actionProps(cn(layoutClass, isGroup(p) && 'justify-between')), icon: ITEM_ICON_PROPS, label: ITEM_LABEL_PROPS, submenuicon: SUBMENU_ICON_PROPS });
 </script>
 
 <template>
@@ -47,8 +55,28 @@
     >
         <template v-for="(p, index) in props.items" :key="itemId(p)">
             <li v-if="isVisible(p.item) && !p.item.separator" role="none" class="relative">
+                <div
+                    v-if="props.templates.item"
+                    :id="itemId(p)"
+                    role="menuitem"
+                    :aria-label="p.item.label"
+                    :aria-haspopup="isGroup(p) && !p.item.to ? 'menu' : undefined"
+                    :aria-expanded="isGroup(p) ? isActive(p) : undefined"
+                    :aria-level="props.level + 1"
+                    :aria-setsize="setSize()"
+                    :aria-posinset="posInSet(index)"
+                    :aria-disabled="p.item.disabled || undefined"
+                    :data-active="isActive(p)"
+                    :data-focused="isFocused(p)"
+                    :class="cn(stateClass, p.item.disabled && 'pointer-events-none opacity-50', p.item.class)"
+                    @click="onClick($event, p)"
+                    @mouseenter="onMouseenter($event, p)"
+                    @mousemove="onMousemove($event, p)"
+                >
+                    <component :is="props.templates.item" :item="p.item" :hasSubmenu="isGroup(p)" :label="p.item.label" :props="slotProps(p)" />
+                </div>
                 <button
-                    v-if="isGroup(p)"
+                    v-else-if="isGroup(p)"
                     :id="itemId(p)"
                     type="button"
                     role="menuitem"
@@ -67,8 +95,13 @@
                     @mouseenter="onMouseenter($event, p)"
                     @mousemove="onMousemove($event, p)"
                 >
-                    <MenuItemContent :item="p.item" label-only />
-                    <IconAngleRight class="size-4 shrink-0" />
+                    <MenuItemContent :item="p.item" label-only>
+                        <template v-if="props.templates.itemicon" #icon="iconProps">
+                            <component :is="props.templates.itemicon" v-bind="iconProps" />
+                        </template>
+                    </MenuItemContent>
+                    <component :is="props.templates.submenuicon" v-if="props.templates.submenuicon" :class="ICON_CLASS" :active="isActive(p)" />
+                    <IconAngleRight v-else v-bind="SUBMENU_ICON_PROPS" />
                 </button>
                 <MenuItemContent
                     v-else
@@ -84,7 +117,11 @@
                     @click="onClick($event, p)"
                     @mouseenter="onMouseenter($event, p)"
                     @mousemove="onMousemove($event, p)"
-                />
+                >
+                    <template v-if="props.templates.itemicon" #icon="iconProps">
+                        <component :is="props.templates.itemicon" v-bind="iconProps" />
+                    </template>
+                </MenuItemContent>
                 <!-- Only a level on the active path is rendered, as PrimeVue's `v-if` on TieredMenuSub does. -->
                 <TieredMenuSub
                     v-if="isGroup(p) && isActive(p)"
@@ -96,6 +133,7 @@
                     :items="p.items"
                     :level="props.level + 1"
                     :active-item-path="props.activeItemPath"
+                    :templates="props.templates"
                     @item-click="emit('itemClick', $event)"
                     @item-mouseenter="emit('itemMouseenter', $event)"
                     @item-mousemove="emit('itemMousemove', $event)"

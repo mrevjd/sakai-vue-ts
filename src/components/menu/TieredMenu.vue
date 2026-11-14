@@ -1,11 +1,13 @@
 <script setup lang="ts">
-    import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
+    import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useSlots, watch } from 'vue';
     import { isTouchDevice, useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { cn } from '@/lib/utils';
     import { absolutePosition, getOuterWidth, MENU_Z_INDEX, ZIndex } from '@/utils/overlay';
     import TieredMenuSub from './TieredMenuSub.vue';
     import { isVisible, type MenuModelItem } from './model';
     import { createProcessedItems, findLastIndex, isPrintableCharacter, type ProcessedMenuItem, type ProcessedMenuItemEvent } from './processed';
+    import { activationTarget } from './slotProps';
+    import { useMenuId } from './useMenuId';
 
     // PrimeVue 4.5.5's TieredMenu (tieredmenu/index.mjs), props, events, state machine and keyboard model ported as
     // is: a submenu opens only on a click or a key, after which hover moves the open path (`dirty`); a leaf click, an
@@ -37,7 +39,8 @@
         parentKey: string;
     }
 
-    const menuId = useId();
+    const menuId = useMenuId();
+    const slots = useSlots();
     const container = ref<HTMLElement | null>(null);
     const menubarRef = ref<InstanceType<typeof TieredMenuSub> | null>(null);
     const menubar = () => (menubarRef.value?.$el as HTMLElement | undefined) ?? null;
@@ -58,7 +61,7 @@
     const visibleItems = computed(() => activeItemPath.value.find((p) => p.key === focusedItemInfo.value.parentKey)?.items ?? processedItems.value);
     const focusedItemId = computed(() => {
         const { index, parentKey } = focusedItemInfo.value;
-        return index !== -1 ? `${menuId}${parentKey ? `_${parentKey}` : ''}_${index}` : null;
+        return index !== -1 ? `${menuId.value}${parentKey ? `_${parentKey}` : ''}_${index}` : null;
     });
 
     const isGroup = (p: ProcessedMenuItem | undefined) => !!p && p.items.length > 0;
@@ -225,7 +228,7 @@
     function onEnterKey(event: KeyboardEvent): void {
         if (focusedItemInfo.value.index !== -1) {
             const id = focusedItemId.value;
-            if (id) menubar()?.querySelector<HTMLElement>(`[id="${id}"]`)?.click();
+            if (id) activationTarget(menubar()?.querySelector<HTMLElement>(`[id="${id}"]`))?.click();
             // Read after the click, which may have closed the path and moved focus to the root item.
             if (!props.popup && !isGroup(visibleItems.value[focusedItemInfo.value.index])) focusedItemInfo.value.index = findFirstFocusedItemIndex();
         }
@@ -417,6 +420,7 @@
                 :items="processedItems"
                 :level="0"
                 :active-item-path="activeItemPath"
+                :templates="slots"
                 @focus="onFocus"
                 @blur="onBlur"
                 @keydown="onKeyDown"
