@@ -93,6 +93,35 @@ describe('Paginator', () => {
             wrapper.unmount();
         });
 
+        it('refuses non-numeric input and reformats the box on blur, as PrimeVue InputNumber does', async () => {
+            const wrapper = mount(Paginator, { props: { pageCount: 5, total: 10, page: 0, pageSize: 2, template: 'JumpToPageInput' }, attachTo: document.body });
+            const input = wrapper.get<HTMLInputElement>('[aria-label="Jump to page input"]');
+            const typed = (data: string) => {
+                const event = new InputEvent('beforeinput', { data, inputType: 'insertText', bubbles: true, cancelable: true });
+                input.element.dispatchEvent(event);
+                return !event.defaultPrevented;
+            };
+            // InputNumber's keypress handler inserts only digits and the minus sign; its paste handler only a number.
+            expect(['a', '4', '-', ' ', 'x1'].map(typed)).toEqual([false, true, true, false, false]);
+            const paste = (text: string) => {
+                const event = new Event('paste', { bubbles: true, cancelable: true });
+                Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+                input.element.dispatchEvent(event);
+                return !event.defaultPrevented;
+            };
+            expect(['3', 'abc', '2x'].map(paste)).toEqual([true, false, false]);
+            // On blur InputNumber writes formatValue(parsed): a lone minus parses to null and formats as empty, and
+            // the null it commits is page -1, which changePage ignores; a padded number is written back plainly.
+            await input.setValue('-');
+            await input.trigger('blur');
+            expect(input.element.value).toBe('');
+            await input.setValue('007');
+            await input.trigger('blur');
+            expect(input.element.value).toBe('7');
+            expect(wrapper.emitted('update:page')).toBeUndefined();
+            wrapper.unmount();
+        });
+
         it('disables the rows-per-page select when there are no records', () => {
             const wrapper = mount(Paginator, { props: { pageCount: 0, total: 0, pageSizeOptions: [5, 10] } });
             expect(wrapper.get('[aria-label="Rows per page"]').attributes('disabled')).toBeDefined();
@@ -143,6 +172,37 @@ describe('Paginator', () => {
             expect(wrapper.emitted('update:pageSize')).toEqual([[5]]);
             expect(wrapper.emitted('update:page')).toEqual([[4]]);
             expect(wrapper.emitted('page')).toEqual([[{ page: 4, first: 20, rows: 5, pageCount: 10 }]]);
+            wrapper.unmount();
+        });
+
+        it('adopts new rows that put the offset past the last page without emitting, then reports them on the next page change', async () => {
+            // PrimeVue's onRowChange sets d_rows, then changePage ignores page 20 of 1 and emits nothing.
+            const wrapper = mount(Paginator, {
+                props: { pageCount: 3, total: 5, page: 50, pageSize: 2, first: 100, pageSizeOptions: [1, 2, 5], template: 'PageLinks CurrentPageReport RowsPerPageDropdown', reportTemplate: '{rows} a page, {totalPages} pages' },
+                attachTo: document.body
+            });
+            await pick(wrapper.get('[aria-label="Rows per page"]').element, '5');
+            expect(wrapper.emitted('update:pageSize')).toBeUndefined();
+            expect(wrapper.emitted('update:page')).toBeUndefined();
+            expect(wrapper.emitted('page')).toBeUndefined();
+            expect(wrapper.get('[data-testid=data-table-report]').text()).toBe('5 a page, 1 pages');
+            expect(pageLabels(wrapper)).toEqual(['1']);
+            // jsdom leaves a closed Select's value text empty, so the select's value is read from its open list.
+            const trigger = wrapper.get('[aria-label="Rows per page"]').element as HTMLElement;
+            trigger.focus();
+            keydown(trigger, 'Enter');
+            await settle();
+            expect(
+                openOptions()
+                    .filter((option) => option.getAttribute('aria-selected') === 'true')
+                    .map((option) => option.textContent!.trim())
+            ).toEqual(['5']);
+            keydown(openOptions()[0]!, 'Escape');
+            await settle();
+            await wrapper.get('[aria-label="Page 1"]').trigger('click');
+            expect(wrapper.emitted('update:pageSize')).toEqual([[5]]);
+            expect(wrapper.emitted('update:page')).toEqual([[0]]);
+            expect(wrapper.emitted('page')).toEqual([[{ page: 0, first: 0, rows: 5, pageCount: 1 }]]);
             wrapper.unmount();
         });
     });

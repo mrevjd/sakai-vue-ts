@@ -59,7 +59,16 @@
     }>();
 
     const firstRow = computed(() => props.first ?? page.value * pageSize.value);
-    const empty = computed(() => props.pageCount === 0);
+
+    // PrimeVue's onRowChange sets d_rows before changePage, which ignores a page past the new count and emits
+    // nothing. Rows chosen that way stay here, driving the page, count and select, until the next page change
+    // reports them or the parent passes a new page size.
+    const pendingRows = ref<number | null>(null);
+    watch(pageSize, () => (pendingRows.value = null));
+    const rows = computed(() => pendingRows.value ?? pageSize.value);
+    const pageCount = computed(() => (pendingRows.value === null ? props.pageCount : Math.ceil(props.total / pendingRows.value)));
+    const current = computed(() => (pendingRows.value === null ? page.value : Math.floor(firstRow.value / pendingRows.value)));
+    const empty = computed(() => pageCount.value === 0);
 
     const parts = computed<string[]>(() => {
         if (props.template) return props.template.split(' ').map((part) => part.trim());
@@ -68,49 +77,50 @@
 
     const report = computed(() => {
         const template = props.reportTemplate ?? '({currentPage} of {totalPages})';
-        const first = props.pageCount > 0 ? firstRow.value + 1 : 0;
-        const last = Math.min(firstRow.value + pageSize.value, props.total);
-        const currentPage = props.pageCount > 0 ? page.value + 1 : 0;
+        const first = pageCount.value > 0 ? firstRow.value + 1 : 0;
+        const last = Math.min(firstRow.value + rows.value, props.total);
+        const currentPage = pageCount.value > 0 ? current.value + 1 : 0;
         // Same placeholders, order and first-match-only String.replace as PrimeVue's CurrentPageReport.
         return template
             .replace('{currentPage}', String(currentPage))
-            .replace('{totalPages}', String(props.pageCount))
+            .replace('{totalPages}', String(pageCount.value))
             .replace('{first}', String(first))
             .replace('{last}', String(last))
-            .replace('{rows}', String(pageSize.value))
+            .replace('{rows}', String(rows.value))
             .replace('{totalRecords}', String(props.total));
     });
 
     // PrimeVue's calculatePageLinkBoundaries: centre the current page, then pull the window back from the last page.
     const pageLinks = computed(() => {
-        const visible = Math.min(props.pageLinkSize, props.pageCount);
-        let start = Math.max(0, Math.ceil(page.value - visible / 2));
-        const end = Math.min(props.pageCount - 1, start + visible - 1);
+        const visible = Math.min(props.pageLinkSize, pageCount.value);
+        let start = Math.max(0, Math.ceil(current.value - visible / 2));
+        const end = Math.min(pageCount.value - 1, start + visible - 1);
         start = Math.max(0, start - (props.pageLinkSize - (end - start + 1)));
         return Array.from({ length: Math.max(0, end - start + 1) }, (_, index) => start + index);
     });
 
     const visible = computed(() => props.alwaysShow || pageLinks.value.length > 1);
-    const canPrevious = computed(() => page.value > 0);
-    const canNext = computed(() => page.value < props.pageCount - 1);
-    const state = computed(() => ({ page: page.value, first: firstRow.value, rows: pageSize.value }));
+    const canPrevious = computed(() => current.value > 0);
+    const canNext = computed(() => current.value < pageCount.value - 1);
+    const state = computed(() => ({ page: current.value, first: firstRow.value, rows: rows.value }));
 
     // PrimeVue's changePage: ignore a page that does not exist, otherwise report the new offset with the page event.
-    function changePage(target: number, count = props.pageCount): void {
+    function changePage(target: number, count = pageCount.value): void {
         if (target < 0 || target >= count) return;
+        const size = rows.value;
+        // The page size goes first so a TanStack parent recomputes its page index from the new size.
+        pageSize.value = size;
+        pendingRows.value = null;
         page.value = target;
-        emit('page', { page: target, first: pageSize.value * target, rows: pageSize.value, pageCount: count });
+        emit('page', { page: target, first: size * target, rows: size, pageCount: count });
     }
 
     // PrimeVue keeps the current first row in view rather than going back to page 1.
     function changeRows(value: unknown): void {
         const size = Number(value);
         if (!Number.isFinite(size) || size <= 0) return;
-        const count = Math.ceil(props.total / size);
-        const target = Math.floor(firstRow.value / size);
-        if (target < 0 || target >= count) return;
-        pageSize.value = size;
-        changePage(target, count);
+        pendingRows.value = size === pageSize.value ? null : size;
+        changePage(current.value);
     }
 
     const toFirst = (event?: Event) => {
@@ -118,15 +128,15 @@
         event?.preventDefault();
     };
     const toPrevious = (event?: Event) => {
-        changePage(page.value - 1);
+        changePage(current.value - 1);
         event?.preventDefault();
     };
     const toNext = (event?: Event) => {
-        changePage(page.value + 1);
+        changePage(current.value + 1);
         event?.preventDefault();
     };
     const toLast = (event?: Event) => {
-        if (canNext.value) changePage(props.pageCount - 1);
+        if (canNext.value) changePage(pageCount.value - 1);
         event?.preventDefault();
     };
 
@@ -135,22 +145,20 @@
     watch(
         () => props.total,
         (total) => {
-            if (page.value > 0 && total > 0 && firstRow.value >= total) changePage(props.pageCount - 1);
+            if (current.value > 0 && total > 0 && firstRow.value >= total) changePage(pageCount.value - 1);
         }
     );
 
     // JumpToPageInput is PrimeVue's InputNumber, which commits a typed value on Enter or blur and steps on the arrows.
-    const jumpText = ref(String(page.value + 1));
-    watch(
-        () => (props.pageCount > 0 ? page.value + 1 : 0),
-        (current) => (jumpText.value = String(current)),
-        { immediate: true }
-    );
+    const currentPage = computed(() => (pageCount.value > 0 ? current.value + 1 : 0));
+    const jumpText = ref(String(currentPage.value));
+    watch(currentPage, (page) => (jumpText.value = String(page)));
+    // InputNumber writes formatValue(parsed) back on commit: a number plainly, anything unparseable as empty. The
+    // null it then commits is page -1, which changePage ignores, as it does any page out of range.
     function commitJump(value: number): void {
-        const current = props.pageCount > 0 ? page.value + 1 : 0;
-        if (!Number.isFinite(value) || value === current) return;
-        jumpText.value = String(value);
-        changePage(value - 1);
+        const valid = Number.isFinite(value);
+        jumpText.value = valid ? String(value) : '';
+        if (valid && value !== currentPage.value) changePage(value - 1);
     }
     function onJumpKeydown(event: KeyboardEvent): void {
         const typed = Number.parseInt(jumpText.value, 10);
@@ -160,6 +168,14 @@
             commitJump((Number.isFinite(typed) ? typed : 0) + (event.key === 'ArrowUp' ? 1 : -1));
         }
     }
+    // InputNumber's keypress handler inserts only digits and the minus sign, and its paste handler only a number
+    // (it skips the decimal sign here: a fractional page would set a fractional offset).
+    function onJumpBeforeInput(event: InputEvent): void {
+        if (event.inputType.startsWith('insert') && event.data !== null && !/^[\d-]$/.test(event.data)) event.preventDefault();
+    }
+    function onJumpPaste(event: ClipboardEvent): void {
+        if (!/^\s*-?\d+\s*$/.test(event.clipboardData?.getData('text') ?? '')) event.preventDefault();
+    }
 </script>
 
 <template>
@@ -168,10 +184,10 @@
             v-if="$slots.container"
             name="container"
             :first="firstRow + 1"
-            :last="Math.min(firstRow + pageSize, props.total)"
-            :rows="pageSize"
-            :page="page"
-            :page-count="props.pageCount"
+            :last="Math.min(firstRow + rows, props.total)"
+            :rows="rows"
+            :page="current"
+            :page-count="pageCount"
             :page-links="pageLinks.map((link) => link + 1)"
             :total-records="props.total"
             :first-page-callback="toFirst"
@@ -187,26 +203,37 @@
                 <Button v-if="part === 'FirstPageLink'" variant="ghost" size="icon-sm" aria-label="First page" :disabled="!canPrevious || empty" @click="toFirst"><IconAngleDoubleLeft /></Button>
                 <Button v-else-if="part === 'PrevPageLink'" variant="ghost" size="icon-sm" aria-label="Previous page" :disabled="!canPrevious || empty" @click="toPrevious"><IconAngleLeft /></Button>
                 <template v-else-if="part === 'PageLinks'">
-                    <Button v-for="link in pageLinks" :key="link" :variant="link === page ? 'default' : 'ghost'" size="icon-sm" :aria-label="`Page ${link + 1}`" :aria-current="link === page ? 'page' : undefined" @click="changePage(link)">{{
+                    <Button v-for="link in pageLinks" :key="link" :variant="link === current ? 'default' : 'ghost'" size="icon-sm" :aria-label="`Page ${link + 1}`" :aria-current="link === current ? 'page' : undefined" @click="changePage(link)">{{
                         link + 1
                     }}</Button>
                 </template>
                 <Button v-else-if="part === 'NextPageLink'" variant="ghost" size="icon-sm" aria-label="Next page" :disabled="!canNext || empty" @click="toNext"><IconAngleRight /></Button>
                 <Button v-else-if="part === 'LastPageLink'" variant="ghost" size="icon-sm" aria-label="Last page" :disabled="!canNext || empty" @click="toLast"><IconAngleDoubleRight /></Button>
                 <span v-else-if="part === 'CurrentPageReport'" class="px-2 text-sm text-muted-foreground" aria-live="polite" data-testid="data-table-report">{{ report }}</span>
-                <Select v-else-if="part === 'RowsPerPageDropdown' && props.pageSizeOptions?.length" :model-value="String(pageSize)" :disabled="empty" @update:model-value="changeRows">
+                <Select v-else-if="part === 'RowsPerPageDropdown' && props.pageSizeOptions?.length" :model-value="String(rows)" :disabled="empty" @update:model-value="changeRows">
                     <SelectTrigger class="w-20" aria-label="Rows per page"><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem v-for="size in props.pageSizeOptions" :key="size" :value="String(size)">{{ size }}</SelectItem>
                     </SelectContent>
                 </Select>
-                <Select v-else-if="part === 'JumpToPageDropdown'" :model-value="String(page)" :disabled="empty" @update:model-value="changePage(Number($event))">
+                <Select v-else-if="part === 'JumpToPageDropdown'" :model-value="String(current)" :disabled="empty" @update:model-value="changePage(Number($event))">
                     <SelectTrigger class="w-20" aria-label="Jump to page dropdown"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                        <SelectItem v-for="index in props.pageCount" :key="index" :value="String(index - 1)">{{ index }}</SelectItem>
+                        <SelectItem v-for="index in pageCount" :key="index" :value="String(index - 1)">{{ index }}</SelectItem>
                     </SelectContent>
                 </Select>
-                <Input v-else-if="part === 'JumpToPageInput'" v-model="jumpText" class="w-16" inputmode="numeric" aria-label="Jump to page input" :disabled="empty" @keydown="onJumpKeydown" @blur="commitJump(Number.parseInt(jumpText, 10))" />
+                <Input
+                    v-else-if="part === 'JumpToPageInput'"
+                    v-model="jumpText"
+                    class="w-16"
+                    inputmode="numeric"
+                    aria-label="Jump to page input"
+                    :disabled="empty"
+                    @keydown="onJumpKeydown"
+                    @beforeinput="onJumpBeforeInput"
+                    @paste="onJumpPaste"
+                    @blur="commitJump(Number.parseInt(jumpText, 10))"
+                />
             </template>
             <div v-if="$slots.end" data-slot="paginator-end"><slot name="end" :state="state" /></div>
         </template>

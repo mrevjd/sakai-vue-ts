@@ -247,6 +247,27 @@ describe('DataView', () => {
             wrapper.unmount();
         });
 
+        it('keeps a rows change that leaves the offset past the last page inside the paginator until the next page change', async () => {
+            const wrapper = mount(DataView<Item>, { props: { value: five, paginator: true, rows: 2, first: 100, rowsPerPageOptions: [1, 2, 5] }, slots: idSlot, attachTo: document.body });
+            const trigger = wrapper.get('[aria-label="Rows per page"]').element as HTMLElement;
+            trigger.focus();
+            trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            const option = Array.from(document.body.querySelectorAll<HTMLElement>('[role=listbox] [role=option]')).find((candidate) => candidate.textContent!.trim() === '5');
+            option!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            await nextTick();
+            // PrimeVue's Paginator takes the new rows but changePage rejects page 20 of 1, so DataView hears nothing.
+            expect(wrapper.emitted('update:rows')).toBeUndefined();
+            expect(wrapper.emitted('page')).toBeUndefined();
+            expect(wrapper.findAll('[aria-label^="Page "]').map((link) => link.text())).toEqual(['1']);
+            await wrapper.get('[aria-label="Page 1"]').trigger('click');
+            expect(wrapper.emitted('update:rows')).toEqual([[5]]);
+            expect(wrapper.emitted('update:first')).toEqual([[0]]);
+            expect(shown(wrapper)).toEqual(['1', '2', '3', '4', '5']);
+            wrapper.unmount();
+        });
+
         it('pages lazily: shows the value as the current page and counts pages from totalRecords', async () => {
             const wrapper = mount(DataView<Item>, { props: { value: five.slice(0, 2), paginator: true, rows: 2, lazy: true, totalRecords: 6 }, slots: idSlot });
             expect(wrapper.findAll('[aria-label^="Page "]')).toHaveLength(3);
