@@ -90,6 +90,12 @@
     onMounted(() => document.addEventListener('click', onOutsideClick, true));
     onBeforeUnmount(() => document.removeEventListener('click', onOutsideClick, true));
 
+    // The items are native buttons where PrimeVue's are anchors, and a button focused by a mouse click would still
+    // click itself on the Space keyup after onListKeyDown has already clicked it.
+    function onListKeyUp(event: KeyboardEvent): void {
+        if (event.code === 'Space') event.preventDefault();
+    }
+
     const inlineItemClass = 'cursor-pointer rounded-md px-3 py-2 text-sm hover:bg-muted data-[focused=true]:bg-muted focus-visible:outline-none';
 </script>
 
@@ -119,6 +125,7 @@
         @focus="onListFocus"
         @blur="onListBlur"
         @keydown="onListKeyDown"
+        @keyup="onListKeyUp"
     >
         <!-- Indexed over the whole model, as PrimeVue's ids are, so hiding an item does not renumber the rest. -->
         <template v-for="(item, index) in props.model" :key="index">
