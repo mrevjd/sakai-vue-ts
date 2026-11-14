@@ -131,3 +131,38 @@ describe('AppBreadcrumb (PrimeVue Breadcrumb, B36)', () => {
         expect(wrapper.findAll('[data-testid=sep]')).toHaveLength(1);
     });
 });
+
+describe('AppBreadcrumb fix round 1', () => {
+    // A ruled departure: PrimeVue's BreadcrumbItem defines disabled() and never reads it.
+    it('leaves a disabled crumb inert: no command, out of the tab order and announced disabled', async () => {
+        const command = vi.fn();
+        const locked = {
+            label: 'Locked',
+            command,
+            closed: true,
+            disabled(this: { closed: boolean }) {
+                return this.closed;
+            }
+        } as unknown as MenuModelItem;
+        const wrapper = setup({ model: [locked, { label: 'Item' }] });
+        const link = links(wrapper)[1]!;
+        expect(link.attributes('aria-disabled')).toBe('true');
+        expect(link.attributes('tabindex')).toBe('-1');
+        await link.trigger('click');
+        expect(command).not.toHaveBeenCalled();
+        const slotted = setup({ model: [locked] }, { item: (p: { props: { action: Record<string, unknown> } }) => h('a', { ...p.props.action, 'data-testid': 'custom' }) });
+        const custom = slotted.findAll('[data-testid=custom]')[1]!;
+        expect(custom.attributes('aria-disabled')).toBe('true');
+        await custom.trigger('click');
+        expect(command).not.toHaveBeenCalled();
+    });
+
+    // PrimeVue's BreadcrumbItem is `v-if="visible()"`, while the separator before the first crumb is `v-if="home || i !== 0"`.
+    it('hides a home item whose visible is false and keeps the separator before the first crumb, as PrimeVue', () => {
+        const wrapper = setup({ home: { icon: IconHome, to: '/', visible: () => false }, model: [{ label: 'Computer' }, { label: 'Item' }] });
+        expect(wrapper.find('[data-testid=breadcrumb-home]').exists()).toBe(false);
+        expect(links(wrapper).map((a) => a.text())).toEqual(['Computer', 'Item']);
+        const list = wrapper.get('[data-slot=breadcrumb-list]').element;
+        expect(Array.from(list.children).map((c) => c.getAttribute('data-slot'))).toEqual(['breadcrumb-separator', 'breadcrumb-item', 'breadcrumb-separator', 'breadcrumb-item']);
+    });
+});
