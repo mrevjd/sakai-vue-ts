@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { createColumns, DataTable } from './index';
 
@@ -662,6 +662,55 @@ describe('DataTable', () => {
         (wrapper.vm as unknown as Exposed & { expandAll: () => void; collapseAll: () => void }).collapseAll();
         await nextTick();
         expect(wrapper.findAll('[data-testid=expansion]')).toHaveLength(0);
+    });
+
+    describe('row expansion and grouping layout', () => {
+        it('puts the expansion toggle in a blank-headed first column of its own', () => {
+            const wrapper = mount(DataTable<Product>, { props: { columns, data: products, rowKey: 'id', expandable: true } });
+            const heads = wrapper.findAll('thead th');
+            expect(heads.map((th) => th.text())).toEqual(['', 'Name', 'Price', 'Added']);
+            expect(heads[0]!.classes()).toContain('w-20');
+            const cells = wrapper.findAll('tbody tr')[0]!.findAll('td');
+            expect(cells[0]!.find('[data-slot=data-table-row-toggle]').exists()).toBe(true);
+            expect(cells[0]!.text()).toBe('');
+            expect(cells[1]!.find('[data-slot=data-table-row-toggle]').exists()).toBe(false);
+            expect(cells[1]!.text()).toBe('banana');
+        });
+
+        describe('sticky group headers', () => {
+            const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
+            beforeEach(() => {
+                Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+                    configurable: true,
+                    get(this: HTMLElement) {
+                        return this.tagName === 'THEAD' ? 40 : 0;
+                    }
+                });
+            });
+            afterEach(() => Object.defineProperty(HTMLElement.prototype, 'offsetHeight', descriptor));
+
+            function grouped(extra: Record<string, unknown>) {
+                return mount(DataTable<Product>, { props: { columns, data: products, rowKey: 'id', groupBy: 'price', ...extra }, slots: { groupHeader: '<span>group</span>' } });
+            }
+
+            // PrimeVue sets the group header's sticky top to the table header's height, and only when scrollable.
+            it('pins each group header under the table header in a scrolling table', async () => {
+                const wrapper = grouped({ scrollHeight: '400px' });
+                await nextTick();
+                for (const header of wrapper.findAll('[data-slot=data-table-group-header]')) {
+                    expect(header.classes()).toContain('sticky');
+                    expect(header.attributes('style')).toContain('top: 40px');
+                }
+            });
+
+            it('leaves group headers in the flow when the table does not scroll', async () => {
+                const wrapper = grouped({});
+                await nextTick();
+                const header = wrapper.get('[data-slot=data-table-group-header]');
+                expect(header.classes()).not.toContain('sticky');
+                expect(header.attributes('style') ?? '').not.toContain('top');
+            });
+        });
     });
 
     it('groups rows under header and footer rows when groupBy is set', () => {

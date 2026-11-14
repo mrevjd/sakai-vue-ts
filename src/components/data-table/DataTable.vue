@@ -1,14 +1,14 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
     import type { Column, ColumnDef, ColumnFiltersState, ColumnPinningState, ExpandedState, GroupingState, Header, PaginationState, Row, RowSelectionState, SortingState, Updater } from '@tanstack/vue-table';
     import { FlexRender, useTable } from '@tanstack/vue-table';
-    import { computed, h, ref, useSlots, watch, type HTMLAttributes } from 'vue';
-    import { IconAngleRight, IconArrowDown, IconArrowUp, IconSort, IconSpinner } from '@/components/icons';
+    import { computed, onMounted, onUpdated, ref, useSlots, watch, type HTMLAttributes } from 'vue';
+    import { IconArrowDown, IconArrowUp, IconSort, IconSpinner } from '@/components/icons';
     import Paginator from '@/components/Paginator.vue';
-    import { Button } from '@/components/ui/button';
-    import { Checkbox } from '@/components/ui/checkbox';
     import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
     import { cn } from '@/lib/utils';
+    import { createExpanderColumn, createSelectionColumn } from './builtInColumns';
     import DataTableFilterMenu from './DataTableFilterMenu.vue';
+    import DataTableRowToggle from './DataTableRowToggle.vue';
     import { isClickable, onSelectionRowKeydown, onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
     import { features, type DataTableFeatures } from './features';
     import type { DataTableColumnMeta } from './filters';
@@ -72,39 +72,15 @@
         target.value = typeof updater === 'function' ? (updater as (old: T) => T)(target.value) : updater;
     }
 
-    const selectionColumn: ColumnDef<DataTableFeatures, TData> = {
-        id: '__select',
-        enableSorting: false,
-        // Sticky offsets are summed from column sizes, so the checkbox column declares its real width
-        // rather than inheriting TanStack's 150px default.
-        size: 48,
-        // PrimeVue's HeaderCheckbox: binary, checked only when every filtered row on every page is selected,
-        // disabled with no rows. Checking replaces the selection with those rows; unchecking clears it all.
-        header: ({ table }) => {
-            const rows = table.getPreGroupedRowModel().flatRows;
-            return h(Checkbox, {
-                modelValue: rows.length > 0 && rows.every((row) => rowSelection.value[row.id]),
-                disabled: rows.length === 0,
-                'onUpdate:modelValue': (value: boolean | 'indeterminate') => {
-                    rowSelection.value = value === true ? Object.fromEntries(rows.map((row) => [row.id, true])) : {};
-                },
-                'aria-label': 'Select all rows'
-            });
-        },
-        cell: ({ row }) =>
-            h(Checkbox, {
-                modelValue: row.getIsSelected(),
-                'onUpdate:modelValue': (value: boolean | 'indeterminate') => row.toggleSelected(value === true),
-                'aria-label': 'Select row'
-            })
-    };
+    const selectionColumn = createSelectionColumn<TData>(rowSelection);
+    const expanderColumn = createExpanderColumn<TData>();
 
     const allColumns = computed(() => {
         const withFilters = props.columns.map((column) => {
             const meta = column.meta as DataTableColumnMeta | undefined;
             return meta?.filter && !column.filterFn ? { ...column, filterFn: 'matchMode' as const } : column;
         });
-        return props.selectable ? [selectionColumn, ...withFilters] : withFilters;
+        return [...(props.selectable ? [selectionColumn] : []), ...(props.expandable ? [expanderColumn] : []), ...withFilters];
     });
 
     // Pinning state is derived from column meta, not user-driven, so it is a computed rather than a ref.
@@ -183,8 +159,8 @@
         onPaginationChange: (updater) => apply(pagination, updater)
     });
 
-    // The expander and depth indent belong in the first data column. The checkbox column is pinned to the start, so
-    // when rows are selectable it occupies cell 0.
+    // A tree row's expander and depth indent belong in the first data column. The checkbox column is pinned to the
+    // start, so when rows are selectable it occupies cell 0.
     const treeCellIndex = computed(() => (props.selectable ? 1 : 0));
 
     // flatRows, not rows: rows holds only top-level selections, so a selected sub-row would be missing from the model
@@ -211,6 +187,18 @@
     );
 
     const totalRows = computed(() => table.getPrePaginatedRowModel().rows.length);
+
+    // PrimeVue pins a scrolling table's group headers under the table header, setting their sticky top to the
+    // header's height on mount and on every update. They need an opaque background to stay legible over rows.
+    const scroller = ref<HTMLElement | null>(null);
+    const stickyGroupHeaders = computed(() => Boolean(props.scrollHeight && props.groupBy));
+    const groupHeaderTop = ref<string>();
+    function measureGroupHeaderTop(): void {
+        const thead = scroller.value?.querySelector('thead');
+        groupHeaderTop.value = stickyGroupHeaders.value && thead ? `${thead.offsetHeight}px` : undefined;
+    }
+    onMounted(measureGroupHeaderTop);
+    onUpdated(measureGroupHeaderTop);
 
     function resetPage(): void {
         pagination.value = { ...pagination.value, pageIndex: 0 };
@@ -399,6 +387,7 @@
         <!-- The vendored Table wraps its <table> in an overflow-x-auto container; that overflow is reset here so
              this div is the one scroll container both the sticky header and the frozen cells stick to. -->
         <div
+            ref="scroller"
             data-slot="data-table-scroller"
             :class="
                 cn('overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible', props.showGridlines && '[&_td]:border [&_th]:border', props.scrollHeight && '[&_thead]:sticky [&_thead]:top-0 [&_thead]:z-20 [&_thead]:bg-card')
@@ -448,7 +437,12 @@
                     </TableRow>
                     <template v-else>
                         <template v-for="(section, index) in sections" :key="index">
-                            <TableRow v-if="section.header" :class="cn('bg-muted/50 font-semibold', rowHoverClass('hover:bg-muted/50'))" data-slot="data-table-group-header">
+                            <TableRow
+                                v-if="section.header"
+                                :class="cn('bg-muted/50 font-semibold', stickyGroupHeaders ? cn('sticky z-10 bg-card', rowHoverClass('hover:bg-card')) : rowHoverClass('hover:bg-muted/50'))"
+                                :style="groupHeaderTop ? { top: groupHeaderTop } : undefined"
+                                data-slot="data-table-group-header"
+                            >
                                 <TableCell :colspan="allColumns.length">
                                     <slot name="groupHeader" v-bind="section.header">{{ section.header.value }}</slot>
                                 </TableCell>
@@ -473,10 +467,8 @@
                                         :data-pinned="pinnedSide(cell.column)"
                                         :style="{ ...pinStyle(cell.column), ...(cellIndex === treeCellIndex && props.subRowsKey && row.depth > 0 ? { paddingLeft: `${row.depth * 1.5 + 0.5}rem` } : undefined) }"
                                     >
-                                        <span v-if="cellIndex === treeCellIndex && row.getCanExpand()" class="inline-flex items-center gap-1">
-                                            <Button variant="ghost" size="icon-xs" data-slot="data-table-row-toggle" :aria-label="row.getIsExpanded() ? 'Collapse row' : 'Expand row'" @click="row.toggleExpanded()">
-                                                <IconAngleRight :class="cn('transition-transform', row.getIsExpanded() && 'rotate-90')" />
-                                            </Button>
+                                        <span v-if="props.subRowsKey && cellIndex === treeCellIndex && row.getCanExpand()" class="inline-flex items-center gap-1">
+                                            <DataTableRowToggle :expanded="row.getIsExpanded()" @toggle="row.toggleExpanded()" />
                                             <FlexRender :cell="cell" />
                                         </span>
                                         <FlexRender v-else :cell="cell" />
