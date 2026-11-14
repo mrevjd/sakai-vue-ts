@@ -92,6 +92,60 @@ describe('DataTable', () => {
         expect(wrapper.findAll('tbody tr')[0]!.text()).toContain('elder');
     });
 
+    describe('header sorting', () => {
+        function names(wrapper: ReturnType<typeof make>): string[] {
+            return wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text());
+        }
+
+        it('sorts from a click anywhere in the header cell, cycling ascending, descending, ascending', async () => {
+            const wrapper = make({ paginator: false });
+            const th = wrapper.findAll('thead th')[0]!;
+            expect(th.attributes('aria-sort')).toBe('none');
+            await th.trigger('click');
+            expect(th.attributes('aria-sort')).toBe('ascending');
+            expect(names(wrapper)[0]).toBe('apple');
+            await th.trigger('click');
+            expect(th.attributes('aria-sort')).toBe('descending');
+            expect(names(wrapper)[0]).toBe('elder');
+            await th.trigger('click');
+            expect(th.attributes('aria-sort')).toBe('ascending');
+        });
+
+        it('sorts on Enter, NumpadEnter and Space on the focused header, preventing the default', async () => {
+            const wrapper = make({ paginator: false }, {}, { attachTo: document.body });
+            const th = wrapper.findAll('thead th')[1]!;
+            expect(th.attributes('tabindex')).toBe('0');
+            (th.element as HTMLElement).focus();
+            for (const [code, sort] of [
+                ['Enter', 'ascending'],
+                ['Space', 'descending'],
+                ['NumpadEnter', 'ascending']
+            ] as const) {
+                const event = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true });
+                th.element.dispatchEvent(event);
+                await nextTick();
+                expect(event.defaultPrevented).toBe(true);
+                expect(th.attributes('aria-sort')).toBe(sort);
+            }
+            wrapper.unmount();
+        });
+
+        it('does not sort from the filter button or from a key on it, and leaves an unsortable header out of the tab order', async () => {
+            const wrapper = make({ paginator: false }, {}, { attachTo: document.body });
+            const th = wrapper.findAll('thead th')[0]!;
+            const button = th.get('[aria-label="Filter Name"]');
+            const event = new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true });
+            button.element.dispatchEvent(event);
+            await button.trigger('click');
+            expect(event.defaultPrevented).toBe(false);
+            expect(th.attributes('aria-sort')).toBe('none');
+            const plain = mount(DataTable<Product>, { props: { columns: helper.columns([helper.accessor('name', { header: 'Name', enableSorting: false })]), data: products, rowKey: 'id' } });
+            expect(plain.get('thead th').attributes('tabindex')).toBeUndefined();
+            expect(plain.get('thead th').attributes('aria-sort')).toBeUndefined();
+            wrapper.unmount();
+        });
+    });
+
     it('applies the global filter model', async () => {
         const wrapper = make({ globalFilter: 'an' });
         await nextTick();

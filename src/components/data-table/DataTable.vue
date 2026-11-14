@@ -224,11 +224,45 @@
         return rows.filter((row) => row.getIsGrouped()).map((group) => ({ header: { row: group.subRows[0]!.original, value: group.getValue(props.groupBy!), count: group.subRows.length }, rows: group.subRows }));
     });
 
-    // Mirrors PrimeVue's isClickable guard: clicks that land on a control inside the row are the control's, not the row's.
+    // Mirrors PrimeVue's isClickable guard: an event that lands on a control inside a row or header is the control's.
+    function isClickable(target: EventTarget | null): boolean {
+        return target instanceof Element && target.closest('button, a, input, textarea, [role=checkbox], [role=radio]') !== null;
+    }
+
     function onRowClick(event: MouseEvent, row: TData): void {
-        const target = event.target as Element | null;
-        if (target?.closest('button, a, input, textarea, [role=checkbox]')) return;
+        if (isClickable(event.target)) return;
         emit('row-click', row);
+    }
+
+    // meta.sortable false hides the control but leaves TanStack sorting on, so initialSorting can still order rows.
+    function isSortable(column: Column<DataTableFeatures, TData>): boolean {
+        return column.getCanSort() && (column.columnDef.meta as DataTableColumnMeta | undefined)?.sortable !== false;
+    }
+
+    function ariaSort(column: Column<DataTableFeatures, TData>): 'ascending' | 'descending' | 'none' | undefined {
+        if (!isSortable(column)) return undefined;
+        const sorted = column.getIsSorted();
+        return sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none';
+    }
+
+    // PrimeVue's single sort mode: a sorted column flips, any other starts ascending and replaces it.
+    function toggleSort(column: Column<DataTableFeatures, TData>): void {
+        column.toggleSorting(column.getIsSorted() === 'asc');
+    }
+
+    // PrimeVue sorts from a click anywhere in a sortable header cell except the filter button or another control.
+    function onHeaderClick(event: MouseEvent, column: Column<DataTableFeatures, TData>): void {
+        if (isSortable(column) && !isClickable(event.target)) toggleSort(column);
+    }
+
+    // Only a key on the cell itself sorts: preventing Enter or Space bubbling from the filter button would stop
+    // the button opening its menu.
+    function onHeaderKeydown(event: KeyboardEvent, column: Column<DataTableFeatures, TData>): void {
+        if (event.target !== event.currentTarget || !isSortable(column)) return;
+        if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space') {
+            toggleSort(column);
+            event.preventDefault();
+        }
     }
 
     function filterOf(column: Column<DataTableFeatures, TData>): DataTableColumnMeta['filter'] | undefined {
@@ -307,25 +341,21 @@
                         <TableHead
                             v-for="header in headerGroup.headers"
                             :key="header.id"
-                            :class="cn(pinnedSide(header.column) && 'sticky z-10 bg-card', (header.column.columnDef.meta as DataTableColumnMeta | undefined)?.headerClass)"
+                            :class="cn(pinnedSide(header.column) && 'sticky z-10 bg-card', isSortable(header.column) && 'cursor-pointer select-none', (header.column.columnDef.meta as DataTableColumnMeta | undefined)?.headerClass)"
                             :data-pinned="pinnedSide(header.column)"
                             :style="pinStyle(header.column)"
+                            :tabindex="isSortable(header.column) ? 0 : undefined"
+                            :aria-sort="ariaSort(header.column)"
+                            @click="onHeaderClick($event, header.column)"
+                            @keydown="onHeaderKeydown($event, header.column)"
                         >
                             <div v-if="!header.isPlaceholder" class="flex items-center gap-1">
-                                <Button
-                                    v-if="header.column.getCanSort() && (header.column.columnDef.meta as DataTableColumnMeta | undefined)?.sortable !== false"
-                                    variant="ghost"
-                                    size="sm"
-                                    class="-ml-2"
-                                    data-slot="data-table-sort"
-                                    @click="header.column.toggleSorting(header.column.getIsSorted() === 'asc')"
-                                >
-                                    <FlexRender :header="header" />
-                                    <IconArrowUp v-if="header.column.getIsSorted() === 'asc'" />
-                                    <IconArrowDown v-else-if="header.column.getIsSorted() === 'desc'" />
-                                    <IconSort v-else class="opacity-50" />
-                                </Button>
-                                <FlexRender v-else :header="header" />
+                                <FlexRender :header="header" />
+                                <span v-if="isSortable(header.column)" class="inline-flex" data-slot="data-table-sort">
+                                    <IconArrowUp v-if="header.column.getIsSorted() === 'asc'" class="size-4" />
+                                    <IconArrowDown v-else-if="header.column.getIsSorted() === 'desc'" class="size-4" />
+                                    <IconSort v-else class="size-4 opacity-50" />
+                                </span>
                                 <DataTableFilterMenu v-if="filterOf(header.column)" :column="header.column" :filter="filterOf(header.column)!" :label="headerLabel(header)" @apply="resetPage">
                                     <template v-if="slots[`filter-${header.column.id}`]" #default="scope">
                                         <slot :name="`filter-${header.column.id}`" v-bind="scope" />
