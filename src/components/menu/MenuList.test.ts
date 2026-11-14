@@ -1,7 +1,8 @@
 import { mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 import { pressSpaceOnFocusedButton } from '@/test/keys';
+import { spyListeners } from '@/test/listeners';
 import { tracked, unmountTracked } from '@/test/tracked';
 import MenuList from './MenuList.vue';
 import type { MenuModelItem } from './model';
@@ -184,19 +185,40 @@ describe('MenuList', () => {
             expect(command).toHaveBeenCalledTimes(1);
         });
 
-        it('leaves no document click listener behind after unmount', () => {
-            const add = vi.spyOn(document, 'addEventListener');
-            const remove = vi.spyOn(document, 'removeEventListener');
+        it('leaves no document click listener behind after unmount, removing the capture listener as a capture one', () => {
+            const listeners = spyListeners();
             try {
                 const { wrapper } = setup();
                 wrapper.unmount();
-                const added = add.mock.calls.filter(([type]) => type === 'click');
-                expect(added.length).toBeGreaterThan(0);
-                for (const [type, listener] of added) expect(remove.mock.calls.some(([t, l]) => t === type && l === listener)).toBe(true);
+                expect(listeners.added(['click'], [document]).map((l) => l.capture)).toEqual([true]);
+                expect(listeners.leaked(['click', 'resize', 'scroll'], [document, window])).toEqual([]);
             } finally {
-                add.mockRestore();
-                remove.mockRestore();
+                listeners.restore();
             }
         });
+    });
+});
+
+describe('MenuList item slot bundles', () => {
+    it('hands the same item a fresh bundle on every render', async () => {
+        const seen: Record<string, object>[] = [];
+        const items: MenuModelItem[] = [{ label: 'Save' }, { label: 'Quit' }];
+        const wrapper = tracked(
+            mount(MenuList, {
+                props: { model: items },
+                attachTo: document.body,
+                slots: {
+                    item: (slotProps: { item: MenuModelItem; props: Record<string, object> }) => {
+                        if (slotProps.item.label === items[0]!.label) seen.push(slotProps.props);
+                        return h('span');
+                    }
+                }
+            })
+        );
+        // Focusing the list moves the focused item, which re-renders every item.
+        (wrapper.get('[role=menu]').element as HTMLElement).focus();
+        await nextTick();
+        expect(seen.length).toBeGreaterThan(1);
+        for (const key of ['action', 'icon', 'label']) expect(seen[0]![key]).not.toBe(seen[seen.length - 1]![key]);
     });
 });

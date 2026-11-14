@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { RouterLink } from 'vue-router';
     import { cn } from '@/lib/utils';
-    import { itemLabel, isDisabled, ICON_CLASS, type MenuModelItem } from './model';
+    import { itemLabel as unboundLabel, isDisabled as unboundDisabled, ICON_CLASS, isMenuItemDisabled, menuItemLabel, type MenuModelItem } from './model';
 
     // The one element a user activates: a RouterLink, an anchor or a button, never nested in another
     // control. It never runs `command` itself; the wrapper that owns the activation does, exactly once,
@@ -9,8 +9,11 @@
     // triggers that are already the interactive element (menubar and collapsible headers).
     // The model item's `class` merges last so one entry (a red "Delete") can override the wrapper's styling.
     // An `icon` slot (a menu's PrimeVue `itemicon` slot, forwarded) replaces the icon for every item, with or without
-    // a model icon, as PrimeVue's does.
-    const props = withDefaults(defineProps<{ item: MenuModelItem; labelOnly?: boolean; class?: string }>(), { labelOnly: false, class: undefined });
+    // a model icon, as PrimeVue's does. `bound` calls a function-valued label or disabled as the item's own method,
+    // as PrimeVue's Menu and Breadcrumb do; the other menus resolve them unbound.
+    const props = withDefaults(defineProps<{ item: MenuModelItem; labelOnly?: boolean; bound?: boolean; class?: string }>(), { labelOnly: false, bound: false, class: undefined });
+    const itemLabel = (item: MenuModelItem) => (props.bound ? menuItemLabel(item) : unboundLabel(item));
+    const isDisabled = (item: MenuModelItem) => (props.bound ? isMenuItemDisabled(item) : unboundDisabled(item));
     defineSlots<{ icon?: (props: { item: MenuModelItem; class: string }) => unknown }>();
 </script>
 

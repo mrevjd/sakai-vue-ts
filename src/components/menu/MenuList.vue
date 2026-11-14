@@ -4,7 +4,7 @@
     import { cn } from '@/lib/utils';
     import { absolutePosition, getOuterWidth, MENU_Z_INDEX, ZIndex } from '@/utils/overlay';
     import MenuListItem from './MenuListItem.vue';
-    import { itemLabel, isDisabled, isMenuItemVisible, type MenuModelItem } from './model';
+    import { isMenuItemDisabled as isDisabled, isMenuItemVisible, menuItemLabel as itemLabel, type MenuModelItem } from './model';
     import { activationTarget, type MenuItemEvent } from './slotProps';
     import { useMenuId } from './useMenuId';
 

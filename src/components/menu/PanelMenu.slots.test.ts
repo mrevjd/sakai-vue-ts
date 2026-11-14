@@ -138,4 +138,28 @@ describe('PanelMenu icon slots', () => {
         for (const key of ['icon', 'label']) expect(headers[0]![key]).not.toBe(headers[1]![key]);
         for (const key of ['action', 'icon', 'label', 'submenuicon']) expect(items[0]![key]).not.toBe(items[1]![key]);
     });
+
+    it('hands the same header and tree item a fresh bundle on every render', async () => {
+        const seen: { label: string; props: Record<string, object> }[] = [];
+        const wrapper = setup({
+            // Copied at render time: a tree item draws the slot as a functional component, whose props object Vue
+            // updates in place on the next render.
+            item: ((slotProps: { label: string; props: Record<string, object> }) => {
+                seen.push({ label: slotProps.label, props: slotProps.props });
+                return h('span', slotProps.label);
+            }) as unknown as string
+        });
+        await wrapper.get('[data-slot=panel-menu-header]').trigger('click');
+        const tree = wrapper.find('[role=tree]');
+        (tree.element as HTMLElement).focus();
+        await tree.trigger('keydown', { code: 'ArrowDown', key: 'ArrowDown' });
+        const byLabel = (label: string) => seen.filter((s) => s.label === label).map((s) => s.props);
+        const firstHeader = byLabel(seen[0]!.label);
+        expect(firstHeader.length).toBeGreaterThan(1);
+        for (const key of ['icon', 'label']) expect(firstHeader[0]![key]).not.toBe(firstHeader[firstHeader.length - 1]![key]);
+        const treeLabels = [...new Set(seen.map((s) => s.label))].filter((label) => byLabel(label).length > 1 && byLabel(label)[0]!.action);
+        expect(treeLabels.length).toBeGreaterThan(0);
+        const treeItem = byLabel(treeLabels[0]!);
+        for (const key of ['action', 'icon', 'label']) expect(treeItem[0]![key]).not.toBe(treeItem[treeItem.length - 1]![key]);
+    });
 });

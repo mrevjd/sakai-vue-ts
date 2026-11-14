@@ -1,6 +1,7 @@
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
+import { spyListeners } from '@/test/listeners';
 import { tracked, unmountTracked } from '@/test/tracked';
 import { withoutTouch } from '@/test/touch';
 import TieredMenu from './TieredMenu.vue';
@@ -294,34 +295,25 @@ describe('TieredMenu focus, listeners and nested lists (fix round 1)', () => {
         expect(labelOf(wrapper, menubar.attributes('aria-activedescendant'))).toBe('Customers');
     });
 
-    it('leaves no document click, window resize or media query listener behind after unmount', async () => {
+    it('leaves no document click, window resize or media query listener behind after unmount, each removed with its capture flag', async () => {
         const query = { matches: false, media: '', addEventListener: vi.fn(), removeEventListener: vi.fn() };
         const original = window.matchMedia;
         window.matchMedia = (() => query) as unknown as typeof window.matchMedia;
-        const documentAdd = vi.spyOn(document, 'addEventListener');
-        const documentRemove = vi.spyOn(document, 'removeEventListener');
-        const windowAdd = vi.spyOn(window, 'addEventListener');
-        const windowRemove = vi.spyOn(window, 'removeEventListener');
+        const listeners = spyListeners();
         try {
             const wrapper = setup();
             await item(wrapper, 'Customers').trigger('click');
             wrapper.unmount();
-            const pairs = [
-                [documentAdd, documentRemove],
-                [windowAdd, windowRemove]
-            ] as const;
-            for (const [add, remove] of pairs) {
-                for (const [type, listener] of add.mock.calls.filter(([type]) => type === 'click' || type === 'resize')) {
-                    expect(remove.mock.calls.some(([t, l]) => t === type && l === listener)).toBe(true);
-                }
-            }
-            expect(documentAdd.mock.calls.some(([type]) => type === 'click')).toBe(true);
-            expect(windowAdd.mock.calls.some(([type]) => type === 'resize')).toBe(true);
+            expect(listeners.added(['click'], [document]).map((l) => l.capture)).toEqual([true]);
+            expect(listeners.added(['resize'], [window]).length).toBeGreaterThan(0);
+            expect(listeners.leaked(['click', 'resize', 'scroll'], [document, window])).toEqual([]);
             expect(query.addEventListener).toHaveBeenCalledTimes(1);
-            expect(query.removeEventListener).toHaveBeenCalledWith('change', query.addEventListener.mock.calls[0]![1]);
+            const [type, listener, options] = query.addEventListener.mock.calls[0]!;
+            expect(query.removeEventListener).toHaveBeenCalledWith(type, listener, ...(options === undefined ? [] : [options]));
+            expect(type).toBe('change');
         } finally {
             window.matchMedia = original;
-            [documentAdd, documentRemove, windowAdd, windowRemove].forEach((spy) => spy.mockRestore());
+            listeners.restore();
         }
     });
 

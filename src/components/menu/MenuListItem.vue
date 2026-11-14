@@ -2,7 +2,7 @@
     import type { Slots } from 'vue';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
-    import { itemLabel, isDisabled, type MenuModelItem } from './model';
+    import { isMenuItemDisabled as isDisabled, menuItemLabel as itemLabel, type MenuModelItem } from './model';
     import { actionProps, itemIconProps, itemLabelProps, type MenuItemEvent } from './slotProps';
 
     // PrimeVue's Menuitem: one item of a Menu. MenuItemContent is the menuitem element itself by default; with an
@@ -37,6 +37,7 @@
             v-else
             :id="props.id"
             :item="props.item"
+            bound
             role="menuitem"
             tabindex="-1"
             :data-disabled="!!isDisabled(props.item)"

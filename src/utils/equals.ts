@@ -1,6 +1,7 @@
 // @primeuix/utils deepEquals and equals, as PrimeVue's PanelMenu compares its items with them: structural for
-// objects and arrays (key order free, array order kept), Dates by time, RegExps by source, functions and other
-// primitives by identity. A structure met twice on one walk compares unequal rather than recursing for ever.
+// objects and arrays (key order free, array order kept), Dates by time, RegExps by source and flags, functions and
+// other primitives by identity. A structure met twice on one walk compares unequal rather than recursing for ever,
+// which also makes a sub-object shared by two positions unequal to the same shape rebuilt twice, as PrimeVue's is.
 function deepEqualsWalk(a: unknown, b: unknown, visited: WeakSet<object>): boolean {
     if (a === b) return true;
     if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;

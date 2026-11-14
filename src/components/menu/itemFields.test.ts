@@ -44,6 +44,42 @@ describe('function-valued label, visible and disabled, and style', () => {
         expect(separator.classes()).toContain('sep-class');
     });
 
+    // Menu's label(), visible() and disabled() call the item's own method (`item.label()`), so `this` is the item.
+    it('Menu calls function-valued label, visible and disabled bound to the item, in the list, group label and item slot', async () => {
+        const command = vi.fn();
+        const bound = {
+            name: 'Bound',
+            locked: true,
+            label(this: { name: string }) {
+                return this.name;
+            },
+            visible(this: { name: string }) {
+                return this.name === 'Bound';
+            },
+            disabled(this: { locked: boolean }) {
+                return this.locked;
+            },
+            command
+        } as unknown as MenuModelItem;
+        const group = {
+            title: 'Group',
+            label(this: { title: string }) {
+                return this.title;
+            },
+            items: [bound]
+        } as unknown as MenuModelItem;
+        const wrapper = tracked(mount(MenuList, { props: { model: [group] }, attachTo: document.body }));
+        expect(wrapper.get('[data-slot=menu-group-label]').text()).toBe('Group');
+        const item = wrapper.get('[role=menuitem]');
+        expect(item.text()).toBe('Bound');
+        expect(item.attributes('aria-disabled')).toBe('true');
+        await item.trigger('click');
+        expect(command).not.toHaveBeenCalled();
+        const slotted = tracked(mount(MenuList, { props: { model: [bound] }, slots: { item: '<template #item="{ label }"><span data-testid="slot-label">{{ label }}</span></template>' } }));
+        expect(slotted.get('[data-testid=slot-label]').text()).toBe('Bound');
+        expect(slotted.get('[role=menuitem]').attributes('aria-label')).toBe('Bound');
+    });
+
     it('Menu binds a child separator’s style, and its group’s class, as PrimeVue’s template does', () => {
         const model: MenuModelItem[] = [{ label: 'Group', class: 'group-class', items: [{ label: 'A' }, { separator: true, style: { margin: '5px' }, class: 'child-class' }] }];
         const wrapper = tracked(mount(MenuList, { props: { model } }));

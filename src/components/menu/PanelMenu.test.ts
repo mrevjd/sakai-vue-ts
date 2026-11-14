@@ -39,6 +39,29 @@ describe('PanelMenu', () => {
         expect(shownItems(wrapper)).toEqual(['New', 'Customer', 'Edit']);
     });
 
+    it('hides the panel of a root item whose visible function returns false', () => {
+        const items: MenuModelItem[] = [
+            { label: 'Shown', items: [{ label: 'A' }] },
+            { label: 'Gone', visible: () => false, items: [{ label: 'B' }] },
+            { label: 'Leaf gone', visible: () => false }
+        ];
+        const wrapper = tracked(mount(PanelMenu, { props: { model: items } }));
+        expect(wrapper.findAll('[data-slot=panel-menu-panel]')).toHaveLength(1);
+        expect(wrapper.findAll('[data-slot=panel-menu-header]').map((h) => h.text())).toEqual(['Shown']);
+    });
+
+    it('binds headerClass on a leaf header and on a slotted header', () => {
+        const items: MenuModelItem[] = [
+            { label: 'Home', headerClass: 'leaf-extra' },
+            { label: 'Files', headerClass: 'group-extra', items: [{ label: 'Doc' }] }
+        ];
+        const plain = tracked(mount(PanelMenu, { props: { model: items } }));
+        expect(header(plain, 'Home').classes()).toContain('leaf-extra');
+        const slotted = tracked(mount(PanelMenu, { props: { model: items }, slots: { item: '<template #item="{ label }"><span>{{ label }}</span></template>' } }));
+        expect(header(slotted, 'Home').classes()).toContain('leaf-extra');
+        expect(header(slotted, 'Files').classes()).toContain('group-extra');
+    });
+
     it('collapses again on a second click', async () => {
         const wrapper = tracked(mount(PanelMenu, { props: { model }, attachTo: document.body }));
         const orders = wrapper.findAll('[data-slot=panel-menu-header]')[1]!;

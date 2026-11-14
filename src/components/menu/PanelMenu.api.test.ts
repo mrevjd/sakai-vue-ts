@@ -56,6 +56,16 @@ describe('PanelMenu expandedKeys', () => {
         await wrapper.setProps({ expandedKeys: { customers: true, new: true } });
         expect(shown(wrapper)).toEqual(['New', 'Customer', 'Edit']);
     });
+
+    // A ruled departure (PanelMenu.vue changeExpandedKeys): PrimeVue would store keys['undefined'] for an item with no key.
+    it('never writes an undefined key for a keyless header or tree item', async () => {
+        const model: MenuModelItem[] = [{ label: 'Files', items: [{ label: 'Docs', items: [{ label: 'Doc' }] }] }];
+        const wrapper = tracked(mount(PanelMenu, { props: { model, expandedKeys: {} }, attachTo: document.body }));
+        await header(wrapper, 'Files').trigger('click');
+        const emitted = () => wrapper.emitted<[Record<string, boolean>]>('update:expandedKeys')!.map(([keys]) => keys);
+        expect(emitted()).toEqual([{}]);
+        expect(Object.keys(emitted()[0]!)).not.toContain('undefined');
+    });
 });
 
 describe('PanelMenu item comparison', () => {

@@ -103,4 +103,23 @@ describe('TieredMenu slots', () => {
         expect(seen.length).toBeGreaterThan(1);
         for (const key of ['action', 'icon', 'label', 'submenuicon']) expect(seen[0]![key]).not.toBe(seen[1]![key]);
     });
+
+    it('hands the same item a fresh bundle on every render', async () => {
+        const seen: Record<string, object>[] = [];
+        const items: MenuModelItem[] = [{ label: 'A', items: [{ label: 'A1' }] }];
+        const wrapper = tracked(
+            mount(TieredMenu, {
+                props: { model: items },
+                slots: {
+                    item: (slotProps: { item: MenuModelItem; props: Record<string, object> }) => {
+                        if (slotProps.item.label === items[0]!.label) seen.push(slotProps.props);
+                        return h('span');
+                    }
+                }
+            })
+        );
+        await wrapper.setProps({ model: [...items] });
+        expect(seen.length).toBeGreaterThan(1);
+        for (const key of ['action', 'icon', 'label', 'submenuicon']) expect(seen[0]![key]).not.toBe(seen[seen.length - 1]![key]);
+    });
 });

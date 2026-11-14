@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
+import { spyListeners } from '@/test/listeners';
 import { tracked, unmountTracked } from '@/test/tracked';
 import { withoutTouch } from '@/test/touch';
 import TieredMenu from './TieredMenu.vue';
@@ -149,24 +150,26 @@ describe('TieredMenu popup', () => {
 });
 
 describe('TieredMenu popup teardown and appendTo', () => {
-    it('clears its z-index entry and its listeners when unmounted while open', async () => {
-        const add = vi.spyOn(document, 'addEventListener');
-        const remove = vi.spyOn(document, 'removeEventListener');
+    it('clears its z-index entry and its click, scroll and resize listeners, each with its capture flag, when unmounted while open', async () => {
+        const scroller = document.createElement('div');
+        scroller.style.overflow = 'auto';
+        document.body.appendChild(scroller);
+        const listeners = spyListeners();
         try {
-            const first = popup();
+            const first = popup({}, scroller);
             await first.open();
             expect(first.container()!.style.zIndex).toBe('1001');
             first.wrapper.unmount();
-            const clicks = add.mock.calls.filter(([type]) => type === 'click');
-            expect(clicks.length).toBeGreaterThan(0);
-            for (const [type, listener] of clicks) expect(remove.mock.calls.some(([t, l]) => t === type && l === listener)).toBe(true);
+            expect(listeners.added(['click'], [document]).map((l) => l.capture)).toEqual([true]);
+            expect(listeners.added(['scroll'], [scroller])).toHaveLength(1);
+            expect(listeners.added(['resize'], [window]).length).toBeGreaterThan(0);
+            expect(listeners.leaked(['click', 'scroll', 'resize'], [document, window, scroller])).toEqual([]);
             // A leaked entry would stack the next popup at 1002.
             const second = popup();
             await second.open();
             expect(second.container()!.style.zIndex).toBe('1001');
         } finally {
-            add.mockRestore();
-            remove.mockRestore();
+            listeners.restore();
         }
     });
 

@@ -47,9 +47,17 @@ export function isVisible(item: Pick<MenuModelItem, 'visible'>): boolean {
     return resolve(item.visible) !== false;
 }
 
-// Menu's own visible(): a function's result is taken as it is, so one that returns nothing hides the item.
+// Menu's own visible(), label() and disabled() (also Breadcrumb's): each calls the item's own method, so `this`
+// inside a function-valued field is the item, and a visible function's result is taken as it is, so one that
+// returns nothing hides the item.
 export function isMenuItemVisible(item: Pick<MenuModelItem, 'visible'>): boolean {
     return typeof item.visible === 'function' ? !!item.visible() : item.visible !== false;
+}
+export function menuItemLabel(item: Pick<MenuModelItem, 'label'>): string | undefined {
+    return typeof item.label === 'function' ? item.label() : item.label;
+}
+export function isMenuItemDisabled(item: Pick<MenuModelItem, 'disabled'>): boolean {
+    return typeof item.disabled === 'function' ? !!item.disabled() : !!item.disabled;
 }
 
 export function runCommand(item: MenuModelItem, event: Event): void {
