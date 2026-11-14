@@ -93,33 +93,87 @@ describe('Paginator', () => {
             wrapper.unmount();
         });
 
-        it('refuses non-numeric input and reformats the box on blur, as PrimeVue InputNumber does', async () => {
-            const wrapper = mount(Paginator, { props: { pageCount: 5, total: 10, page: 0, pageSize: 2, template: 'JumpToPageInput' }, attachTo: document.body });
-            const input = wrapper.get<HTMLInputElement>('[aria-label="Jump to page input"]');
-            const typed = (data: string) => {
-                const event = new InputEvent('beforeinput', { data, inputType: 'insertText', bubbles: true, cancelable: true });
-                input.element.dispatchEvent(event);
+        describe('JumpToPageInput as InputNumber', () => {
+            // The runtime's default locale, which InputNumber also uses when no locale is given.
+            const group = new Intl.NumberFormat(undefined, { useGrouping: true }).format(1000000).replace(/\d/g, '').charAt(0);
+            const grouped = (value: number) => new Intl.NumberFormat(undefined, { useGrouping: true }).format(value);
+            const make = (page = 0) => mount(Paginator, { props: { pageCount: 2000, total: 4000, page, pageSize: 2, template: 'JumpToPageInput' }, attachTo: document.body });
+            const inputOf = (wrapper: ReturnType<typeof make>) => wrapper.get<HTMLInputElement>('[aria-label="Jump to page input"]').element;
+            // Dispatches a key and reports whether the browser's own handling was left to run.
+            const press = (input: HTMLInputElement, type: 'keypress' | 'keydown', key: string) => {
+                const event = new KeyboardEvent(type, { key, bubbles: true, cancelable: true });
+                input.dispatchEvent(event);
                 return !event.defaultPrevented;
             };
-            // InputNumber's keypress handler inserts only digits and the minus sign; its paste handler only a number.
-            expect(['a', '4', '-', ' ', 'x1'].map(typed)).toEqual([false, true, true, false, false]);
-            const paste = (text: string) => {
+            const paste = (input: HTMLInputElement, text: string) => {
                 const event = new Event('paste', { bubbles: true, cancelable: true });
                 Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
-                input.element.dispatchEvent(event);
+                input.dispatchEvent(event);
                 return !event.defaultPrevented;
             };
-            expect(['3', 'abc', '2x'].map(paste)).toEqual([true, false, false]);
-            // On blur InputNumber writes formatValue(parsed): a lone minus parses to null and formats as empty, and
-            // the null it commits is page -1, which changePage ignores; a padded number is written back plainly.
-            await input.setValue('-');
-            await input.trigger('blur');
-            expect(input.element.value).toBe('');
-            await input.setValue('007');
-            await input.trigger('blur');
-            expect(input.element.value).toBe('7');
-            expect(wrapper.emitted('update:page')).toBeUndefined();
-            wrapper.unmount();
+
+            it('inserts typed digits itself and regroups as it goes, refusing letters, the group and the decimal sign', () => {
+                const wrapper = make();
+                const input = inputOf(wrapper);
+                input.focus();
+                input.setSelectionRange(1, 1);
+                expect(['2', '3', '4'].map((key) => press(input, 'keypress', key))).toEqual([false, false, false]);
+                expect(input.value).toBe(grouped(1234));
+                expect(input.selectionStart).toBe(grouped(1234).length);
+                // InputNumber keeps every printable key from the browser, so a refused key leaves the box alone.
+                expect(['a', '.', group].map((key) => press(input, 'keypress', key))).toEqual([false, false, false]);
+                expect(input.value).toBe(grouped(1234));
+                expect(wrapper.emitted('update:page')).toBeUndefined();
+                press(input, 'keydown', 'Enter');
+                expect(wrapper.emitted('update:page')).toEqual([[1233]]);
+                wrapper.unmount();
+            });
+
+            it('pastes a grouped number and refuses text that does not parse to a whole number', () => {
+                const wrapper = make();
+                const input = inputOf(wrapper);
+                input.focus();
+                input.setSelectionRange(0, 1);
+                expect(paste(input, `1${group}234`)).toBe(false);
+                expect(input.value).toBe(grouped(1234));
+                for (const text of ['abc', '2x', '2.5']) {
+                    expect(paste(input, text)).toBe(false);
+                    expect(input.value).toBe(grouped(1234));
+                }
+                wrapper.unmount();
+            });
+
+            it('shows the current page grouped and writes a committed value back grouped', async () => {
+                const wrapper = make(1233);
+                const input = wrapper.get<HTMLInputElement>('[aria-label="Jump to page input"]');
+                expect(input.element.value).toBe(grouped(1234));
+                await input.setValue('1234');
+                await input.trigger('blur');
+                expect(input.element.value).toBe(grouped(1234));
+                expect(wrapper.emitted('update:page')).toBeUndefined();
+                // A lone minus parses to null and formats as empty; the page -1 it commits is ignored.
+                await input.setValue('-');
+                await input.trigger('blur');
+                expect(input.element.value).toBe('');
+                await input.setValue('007');
+                await input.trigger('blur');
+                expect(input.element.value).toBe('7');
+                expect(wrapper.emitted('update:page')).toEqual([[6]]);
+                await wrapper.setProps({ page: 1499 });
+                expect(input.element.value).toBe(grouped(1500));
+                wrapper.unmount();
+            });
+
+            it('backspaces over a group separator by removing the digit before it', () => {
+                const wrapper = make(1233);
+                const input = inputOf(wrapper);
+                input.focus();
+                input.setSelectionRange(2, 2);
+                expect(press(input, 'keydown', 'Backspace')).toBe(false);
+                expect(input.value).toBe('234');
+                expect(input.selectionStart).toBe(0);
+                wrapper.unmount();
+            });
         });
 
         it('disables the rows-per-page select when there are no records', () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { computed, ref, watch } from 'vue';
     import { Button } from '@/components/ui/button';
-    import { Input } from '@/components/ui/input';
+    import PaginatorJumpInput from '@/components/PaginatorJumpInput.vue';
     import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { IconAngleDoubleLeft, IconAngleDoubleRight, IconAngleLeft, IconAngleRight } from '@/components/icons';
 
@@ -149,33 +149,8 @@
         }
     );
 
-    // JumpToPageInput is PrimeVue's InputNumber, which commits a typed value on Enter or blur and steps on the arrows.
+    // PrimeVue hands JumpToPageInput its currentPage, which is 0 while there are no pages.
     const currentPage = computed(() => (pageCount.value > 0 ? current.value + 1 : 0));
-    const jumpText = ref(String(currentPage.value));
-    watch(currentPage, (page) => (jumpText.value = String(page)));
-    // InputNumber writes formatValue(parsed) back on commit: a number plainly, anything unparseable as empty. The
-    // null it then commits is page -1, which changePage ignores, as it does any page out of range.
-    function commitJump(value: number): void {
-        const valid = Number.isFinite(value);
-        jumpText.value = valid ? String(value) : '';
-        if (valid && value !== currentPage.value) changePage(value - 1);
-    }
-    function onJumpKeydown(event: KeyboardEvent): void {
-        const typed = Number.parseInt(jumpText.value, 10);
-        if (event.key === 'Enter' || event.key === 'NumpadEnter') commitJump(typed);
-        else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-            event.preventDefault();
-            commitJump((Number.isFinite(typed) ? typed : 0) + (event.key === 'ArrowUp' ? 1 : -1));
-        }
-    }
-    // InputNumber's keypress handler inserts only digits and the minus sign, and its paste handler only a number
-    // (it skips the decimal sign here: a fractional page would set a fractional offset).
-    function onJumpBeforeInput(event: InputEvent): void {
-        if (event.inputType.startsWith('insert') && event.data !== null && !/^[\d-]$/.test(event.data)) event.preventDefault();
-    }
-    function onJumpPaste(event: ClipboardEvent): void {
-        if (!/^\s*-?\d+\s*$/.test(event.clipboardData?.getData('text') ?? '')) event.preventDefault();
-    }
 </script>
 
 <template>
@@ -222,18 +197,7 @@
                         <SelectItem v-for="index in pageCount" :key="index" :value="String(index - 1)">{{ index }}</SelectItem>
                     </SelectContent>
                 </Select>
-                <Input
-                    v-else-if="part === 'JumpToPageInput'"
-                    v-model="jumpText"
-                    class="w-16"
-                    inputmode="numeric"
-                    aria-label="Jump to page input"
-                    :disabled="empty"
-                    @keydown="onJumpKeydown"
-                    @beforeinput="onJumpBeforeInput"
-                    @paste="onJumpPaste"
-                    @blur="commitJump(Number.parseInt(jumpText, 10))"
-                />
+                <PaginatorJumpInput v-else-if="part === 'JumpToPageInput'" :page="currentPage" :disabled="empty" @page-change="changePage" />
             </template>
             <div v-if="$slots.end" data-slot="paginator-end"><slot name="end" :state="state" /></div>
         </template>
