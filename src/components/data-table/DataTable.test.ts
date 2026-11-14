@@ -110,6 +110,16 @@ describe('DataTable', () => {
         expect(wrapper.find('[aria-label="Rows per page"]').exists()).toBe(false);
     });
 
+    it('keeps the first visible row in view when the rows per page change, as PrimeVue does', async () => {
+        const wrapper = make({ pageSizeOptions: [1, 2, 5] }, {}, { attachTo: document.body });
+        await wrapper.get('[aria-label="Last page"]').trigger('click');
+        expect(report(wrapper)).toBe('Showing 5 to 5 of 5 entries');
+        await pick(wrapper.get('[aria-label="Rows per page"]').element as HTMLElement, '1');
+        expect(report(wrapper)).toBe('Showing 5 to 5 of 5 entries');
+        expect(wrapper.get('[aria-current=page]').text()).toBe('5');
+        wrapper.unmount();
+    });
+
     it('fills every PrimeVue page-report placeholder', async () => {
         const wrapper = make({ reportTemplate: '{currentPage} of {totalPages}, rows {rows}, {first}-{last} of {totalRecords}' });
         expect(report(wrapper)).toBe('1 of 3, rows 2, 1-2 of 5');
