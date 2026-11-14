@@ -466,4 +466,32 @@ describe('DataTable', () => {
             wrapper.unmount();
         });
     });
+
+    it('replaces a column menu Clear and Apply through filter-clear and filter-apply slots', async () => {
+        const wrapper = mount(DataTable<Product>, {
+            props: { columns, data: products, rowKey: 'id' },
+            slots: {
+                'filter-clear-name': `<template #filter-clear-name="{ clear }"><button data-testid="my-clear" @click="clear()">x</button></template>`,
+                'filter-apply-name': `<template #filter-apply-name="{ apply }"><button data-testid="my-apply" @click="apply()">ok</button></template>`
+            },
+            attachTo: document.body
+        });
+        await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+        expect(document.body.querySelector('[data-slot=data-table-filter-apply]')).toBeNull();
+        const input = document.body.querySelector<HTMLInputElement>('[data-slot=data-table-filter-value]')!;
+        input.value = 'ch';
+        input.dispatchEvent(new Event('input'));
+        await nextTick();
+        document.body.querySelector<HTMLButtonElement>('[data-testid=my-apply]')!.click();
+        await nextTick();
+        expect(wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())).toEqual(['cherry']);
+        wrapper.unmount();
+    });
+
+    it('sorts by an initialSorting column whose meta hides the sort control', () => {
+        const hidden = helper.columns([helper.accessor('name', { header: 'Name', meta: { sortable: false } }), helper.accessor('price', { header: 'Price', enableSorting: false })]);
+        const wrapper = mount(DataTable<Product>, { props: { columns: hidden, data: products, rowKey: 'id', initialSorting: [{ id: 'name', desc: false }] } });
+        expect(wrapper.find('[data-slot=data-table-sort]').exists()).toBe(false);
+        expect(wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())).toEqual(['apple', 'banana', 'cherry', 'date', 'elder']);
+    });
 });

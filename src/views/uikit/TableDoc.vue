@@ -14,7 +14,7 @@
     import { Progress } from '@/components/ui/progress';
     import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { Slider } from '@/components/ui/slider';
-    import { IconCheckCircle, IconFilterSlash, IconLock, IconLockOpen, IconMinus, IconPlus, IconSearch, IconTimesCircle } from '@/components/icons';
+    import { IconCheck, IconCheckCircle, IconFilterSlash, IconLock, IconLockOpen, IconMinus, IconPlus, IconSearch, IconTimes, IconTimesCircle } from '@/components/icons';
     import { CustomerService } from '@/service/CustomerService';
     import { ProductService } from '@/service/ProductService';
     import type { Customer, Product, ProductOrder, Representative } from '@/service/types';
@@ -142,12 +142,12 @@
 
     const filterColumns = unsortable(
         customerHelper.columns([
-            customerHelper.accessor('name', { header: 'Name', meta: { filter: { type: 'text', placeholder: 'Search by name' }, class: 'min-w-48' } }),
+            customerHelper.accessor('name', { header: 'Name', meta: { filter: { type: 'text', operator: 'and', placeholder: 'Search by name' }, class: 'min-w-48' } }),
             customerHelper.accessor((row) => row.country.name, {
                 id: 'country',
                 header: 'Country',
                 cell: ({ row }) => flagCell(row.original.country),
-                meta: { filter: { type: 'text', placeholder: 'Search by country' }, class: 'min-w-48' }
+                meta: { filter: { type: 'text', operator: 'and', placeholder: 'Search by country' }, class: 'min-w-48' }
             }),
             customerHelper.accessor((row) => row.representative.name, {
                 id: 'representative',
@@ -159,12 +159,12 @@
                     ]),
                 meta: { filter: { type: 'custom', matchModes: ['in'], showMatchModes: false }, class: 'min-w-56' }
             }),
-            customerHelper.accessor('date', { header: 'Date', cell: (ctx) => formatDate(new Date(ctx.getValue()), 'mm/dd/yy'), meta: { filter: { type: 'date' }, class: 'min-w-40' } }),
-            customerHelper.accessor('balance', { header: 'Balance', cell: (ctx) => formatCurrency(ctx.getValue()), meta: { filter: { type: 'numeric' }, class: 'min-w-40' } }),
+            customerHelper.accessor('date', { header: 'Date', cell: (ctx) => formatDate(new Date(ctx.getValue()), 'mm/dd/yy'), meta: { filter: { type: 'date', operator: 'and' }, class: 'min-w-40' } }),
+            customerHelper.accessor('balance', { header: 'Balance', cell: (ctx) => formatCurrency(ctx.getValue()), meta: { filter: { type: 'numeric', operator: 'and' }, class: 'min-w-40' } }),
             customerHelper.accessor('status', {
                 header: 'Status',
                 cell: (ctx) => h(Badge, { variant: statusVariant(ctx.getValue()) }, () => ctx.getValue()),
-                meta: { filter: { type: 'custom', matchModes: ['equals'], showMatchModes: false }, class: 'min-w-48' }
+                meta: { filter: { type: 'text', operator: 'or', defaultMatchMode: 'equals' }, class: 'min-w-48' }
             }),
             customerHelper.accessor('activity', {
                 header: 'Activity',
@@ -238,8 +238,8 @@
     ]);
 
     const groupColumns = customerHelper.columns([
-        // Left sortable: TanStack drops initialSorting entries for columns that cannot sort, and the groups are ordered by this one.
-        customerHelper.accessor((row) => row.representative.name, { id: 'representative', header: 'Representative' }),
+        // Not user-sortable, as on the original; meta.sortable false keeps it sortable for initialSorting, which orders the groups.
+        customerHelper.accessor((row) => row.representative.name, { id: 'representative', header: 'Representative', meta: { sortable: false } }),
         ...unsortable(
             customerHelper.columns([
                 customerHelper.accessor('name', { header: 'Name', meta: { class: 'min-w-50' } }),
@@ -326,6 +326,12 @@
                     <Label for="verified-filter" class="font-bold">Verified</Label>
                     <Checkbox id="verified-filter" :model-value="asCheckState(value)" @update:model-value="setValue" />
                 </div>
+            </template>
+            <template #filter-clear-country="{ clear }">
+                <Button variant="secondary" size="icon" type="button" aria-label="Clear" @click="clear()"><IconTimes /></Button>
+            </template>
+            <template #filter-apply-country="{ apply }">
+                <Button variant="success" size="icon" type="button" aria-label="Apply" @click="apply()"><IconCheck /></Button>
             </template>
         </DataTable>
     </div>

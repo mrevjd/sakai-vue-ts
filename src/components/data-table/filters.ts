@@ -40,6 +40,9 @@ export interface DataTableColumnMeta {
     /** Extra classes on every body cell of the column. */
     class?: string;
     headerClass?: string;
+    /** `false` hides the header's sort control; the column still orders rows through initialSorting, as a
+     *  PrimeVue sortField on a column without `sortable` does. */
+    sortable?: boolean;
 }
 
 export const DEFAULT_MATCH_MODES: Record<DataTableColumnFilter['type'], MatchMode[]> = {

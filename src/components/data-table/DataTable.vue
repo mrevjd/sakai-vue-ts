@@ -289,7 +289,14 @@
                             :style="pinStyle(header.column)"
                         >
                             <div v-if="!header.isPlaceholder" class="flex items-center gap-1">
-                                <Button v-if="header.column.getCanSort()" variant="ghost" size="sm" class="-ml-2" data-slot="data-table-sort" @click="header.column.toggleSorting(header.column.getIsSorted() === 'asc')">
+                                <Button
+                                    v-if="header.column.getCanSort() && (header.column.columnDef.meta as DataTableColumnMeta | undefined)?.sortable !== false"
+                                    variant="ghost"
+                                    size="sm"
+                                    class="-ml-2"
+                                    data-slot="data-table-sort"
+                                    @click="header.column.toggleSorting(header.column.getIsSorted() === 'asc')"
+                                >
                                     <FlexRender :header="header" />
                                     <IconArrowUp v-if="header.column.getIsSorted() === 'asc'" />
                                     <IconArrowDown v-else-if="header.column.getIsSorted() === 'desc'" />
@@ -299,6 +306,12 @@
                                 <DataTableFilterMenu v-if="filterOf(header.column)" :column="header.column" :filter="filterOf(header.column)!" :label="headerLabel(header)">
                                     <template v-if="slots[`filter-${header.column.id}`]" #default="scope">
                                         <slot :name="`filter-${header.column.id}`" v-bind="scope" />
+                                    </template>
+                                    <template v-if="slots[`filter-clear-${header.column.id}`]" #clear="scope">
+                                        <slot :name="`filter-clear-${header.column.id}`" v-bind="scope" />
+                                    </template>
+                                    <template v-if="slots[`filter-apply-${header.column.id}`]" #apply="scope">
+                                        <slot :name="`filter-apply-${header.column.id}`" v-bind="scope" />
                                     </template>
                                 </DataTableFilterMenu>
                             </div>
