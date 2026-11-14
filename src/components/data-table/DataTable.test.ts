@@ -713,6 +713,37 @@ describe('DataTable', () => {
         });
     });
 
+    // PrimeVue's subheader grouping renders no header or body cell for the grouped column, and its group rows span
+    // columnsLength - 1, which is every column that is shown.
+    it('leaves the grouped column out and spans the group rows across every shown column', () => {
+        interface Sale extends Record<string, unknown> {
+            id: string;
+            rep: string;
+            item: string;
+            amount: number;
+        }
+        const saleHelper = createColumns<Sale>();
+        const saleColumns = saleHelper.columns([saleHelper.accessor('rep', { header: 'Rep', meta: { sortable: false } }), saleHelper.accessor('item', { header: 'Item' }), saleHelper.accessor('amount', { header: 'Amount' })]);
+        const sales: Sale[] = [
+            { id: '1', rep: 'Bob', item: 'pen', amount: 10 },
+            { id: '2', rep: 'Amy', item: 'cup', amount: 20 },
+            { id: '3', rep: 'Bob', item: 'ink', amount: 30 }
+        ];
+        const wrapper = mount(DataTable<Sale>, {
+            props: { columns: saleColumns, data: sales, rowKey: 'id', groupBy: 'rep', initialSorting: [{ id: 'rep', desc: false }] },
+            slots: { groupHeader: `<template #groupHeader="{ value }">{{ value }}</template>`, groupFooter: `<template #groupFooter="{ count }">Total {{ count }}</template>` }
+        });
+        expect(wrapper.findAll('thead th').map((th) => th.text())).toEqual(['Item', 'Amount']);
+        const leaves = wrapper.findAll('tbody tr[data-depth]');
+        expect(leaves.map((row) => row.findAll('td').map((td) => td.text()))).toEqual([
+            ['cup', '20'],
+            ['pen', '10'],
+            ['ink', '30']
+        ]);
+        for (const row of wrapper.findAll('[data-slot=data-table-group-header], [data-slot=data-table-group-footer]')) expect(row.get('td').attributes('colspan')).toBe('2');
+        expect(wrapper.findAll('[data-slot=data-table-group-header]').map((row) => row.text())).toEqual(['Amy', 'Bob']);
+    });
+
     it('groups rows under header and footer rows when groupBy is set', () => {
         interface Sale extends Record<string, unknown> {
             id: string;

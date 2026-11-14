@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="TData extends Record<string, unknown>">
-    import type { Column, ColumnDef, ColumnFiltersState, ColumnPinningState, ExpandedState, GroupingState, Header, PaginationState, Row, RowSelectionState, SortingState, Updater } from '@tanstack/vue-table';
+    import type { Column, ColumnDef, ColumnFiltersState, ColumnPinningState, ColumnVisibilityState, ExpandedState, GroupingState, Header, PaginationState, Row, RowSelectionState, SortingState, Updater } from '@tanstack/vue-table';
     import { FlexRender, useTable } from '@tanstack/vue-table';
     import { computed, onMounted, onUpdated, ref, useSlots, watch, type HTMLAttributes } from 'vue';
     import { IconArrowDown, IconArrowUp, IconSort, IconSpinner } from '@/components/icons';
@@ -100,6 +100,9 @@
     const hasFrozen = computed(() => columnPinning.value.start.length + columnPinning.value.end.length > (props.selectable ? 1 : 0));
     // A new array per read would defeat TanStack's reference-compared memos, so the state is held in a computed.
     const grouping = computed<GroupingState>(() => (props.groupBy ? [props.groupBy] : []));
+    // PrimeVue's subheader grouping renders no header or body cell for the grouped column; hiding it keeps it
+    // available to grouping and to initialSorting, which orders the groups.
+    const columnVisibility = computed<ColumnVisibilityState>(() => (props.groupBy ? { [props.groupBy]: false } : {}));
 
     const table = useTable({
         features,
@@ -143,6 +146,9 @@
             },
             get grouping() {
                 return grouping.value;
+            },
+            get columnVisibility() {
+                return columnVisibility.value;
             }
         },
         // TanStack would go back to page 1 on any filter, sort or data change. PrimeVue does so only on a header sort
@@ -187,6 +193,8 @@
     );
 
     const totalRows = computed(() => table.getPrePaginatedRowModel().rows.length);
+    // Full-width rows (empty, expansion, group header and footer) span the columns actually shown.
+    const visibleColumnCount = computed(() => table.getVisibleLeafColumns().length);
 
     // PrimeVue pins a scrolling table's group headers under the table header, setting their sticky top to the
     // header's height on mount and on every update. They need an opaque background to stay legible over rows.
@@ -433,7 +441,7 @@
                 <TableBody>
                     <!-- PrimeVue's empty row renders the #empty template and nothing else, so with no slot it is blank. -->
                     <TableRow v-if="table.getRowModel().rows.length === 0" :class="rowHoverClass('hover:bg-transparent')" data-slot="data-table-empty">
-                        <TableCell :colspan="allColumns.length"><slot name="empty" /></TableCell>
+                        <TableCell :colspan="visibleColumnCount"><slot name="empty" /></TableCell>
                     </TableRow>
                     <template v-else>
                         <template v-for="(section, index) in sections" :key="index">
@@ -443,7 +451,7 @@
                                 :style="groupHeaderTop ? { top: groupHeaderTop } : undefined"
                                 data-slot="data-table-group-header"
                             >
-                                <TableCell :colspan="allColumns.length">
+                                <TableCell :colspan="visibleColumnCount">
                                     <slot name="groupHeader" v-bind="section.header">{{ section.header.value }}</slot>
                                 </TableCell>
                             </TableRow>
@@ -475,11 +483,11 @@
                                     </TableCell>
                                 </TableRow>
                                 <TableRow v-if="props.expandable && row.getIsExpanded()" :key="`${row.id}-expansion`" :class="rowHoverClass('hover:bg-transparent')" data-slot="data-table-expansion">
-                                    <TableCell :colspan="allColumns.length" class="bg-muted/30 p-0"><slot name="expansion" :row="row.original" /></TableCell>
+                                    <TableCell :colspan="visibleColumnCount" class="bg-muted/30 p-0"><slot name="expansion" :row="row.original" /></TableCell>
                                 </TableRow>
                             </template>
                             <TableRow v-if="section.header && slots.groupFooter" :class="cn('bg-muted/30 font-semibold', rowHoverClass('hover:bg-muted/30'))" data-slot="data-table-group-footer">
-                                <TableCell :colspan="allColumns.length"><slot name="groupFooter" v-bind="section.header" /></TableCell>
+                                <TableCell :colspan="visibleColumnCount"><slot name="groupFooter" v-bind="section.header" /></TableCell>
                             </TableRow>
                         </template>
                     </template>
