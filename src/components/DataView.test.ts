@@ -66,4 +66,62 @@ describe('DataView', () => {
         const wrapper = mount(DataView<Item>, { props: { value: [] }, slots: { ...slots, empty: 'Nothing to show' } });
         expect(wrapper.text()).toContain('Nothing to show');
     });
+
+    describe('empty state (B24)', () => {
+        it("shows PrimeVue's default empty message", () => {
+            const wrapper = mount(DataView<Item>, { props: { value: [] }, slots });
+            expect(wrapper.text()).toContain('No available options');
+        });
+
+        it('passes the layout to the empty slot', () => {
+            const wrapper = mount(DataView<Item>, { props: { value: [], layout: 'grid' }, slots: { empty: `<template #empty="{ layout }">Empty {{ layout }}</template>` } });
+            expect(wrapper.text()).toContain('Empty grid');
+        });
+
+        it('treats a null or undefined value as empty instead of throwing', () => {
+            for (const value of [null, undefined]) {
+                const wrapper = mount(DataView<Item>, { props: { value, paginator: true, sortField: 'name', sortOrder: 1 }, slots });
+                expect(wrapper.text()).toContain('No available options');
+                expect(wrapper.find('[data-testid=list]').exists()).toBe(false);
+            }
+        });
+    });
+
+    describe('sorting (B25)', () => {
+        const ids = (wrapper: { findAll: (selector: string) => { text: () => string }[] }): string[] => wrapper.findAll('[data-testid=list] li').map((li) => li.text());
+        const listSlot = { list: `<template #list="{ items }"><ul data-testid="list"><li v-for="item in items" :key="item.id">{{ item.id }}</li></ul></template>` };
+
+        it('collates numerically, so item2 sorts before item10', () => {
+            const value: Record<string, unknown>[] = [
+                { id: 'item10', name: 'item10' },
+                { id: 'item2', name: 'item2' },
+                { id: 'item1', name: 'item1' }
+            ];
+            const wrapper = mount(DataView<Record<string, unknown>>, { props: { value, sortField: 'name', sortOrder: 1 }, slots: listSlot });
+            expect(ids(wrapper)).toEqual(['item1', 'item2', 'item10']);
+        });
+
+        it('sorts empty values last in both directions', async () => {
+            const value: Record<string, unknown>[] = [{ id: 'b', name: 'b' }, { id: 'null', name: null }, { id: 'a', name: 'a' }, { id: 'blank', name: '' }, { id: 'none' }];
+            const wrapper = mount(DataView<Record<string, unknown>>, { props: { value, sortField: 'name', sortOrder: 1 }, slots: listSlot });
+            expect(ids(wrapper)).toEqual(['a', 'b', 'null', 'blank', 'none']);
+            await wrapper.setProps({ sortOrder: -1 });
+            expect(ids(wrapper)).toEqual(['b', 'a', 'null', 'blank', 'none']);
+        });
+
+        it('resolves a dotted sortField path', () => {
+            const value: Record<string, unknown>[] = [
+                { id: 'x', category: { name: 'Fitness' } },
+                { id: 'y', category: { name: 'Accessories' } },
+                { id: 'z', category: { name: 'Clothing' } }
+            ];
+            const wrapper = mount(DataView<Record<string, unknown>>, { props: { value, sortField: 'category.name', sortOrder: 1 }, slots: listSlot });
+            expect(ids(wrapper)).toEqual(['y', 'z', 'x']);
+        });
+
+        it('accepts a function sortField', () => {
+            const wrapper = mount(DataView<Item>, { props: { value: items, sortField: (item: Item) => -item.price, sortOrder: 1 }, slots: listSlot });
+            expect(ids(wrapper)).toEqual(['3', '2', '1']);
+        });
+    });
 });

@@ -2,19 +2,22 @@
     import { computed, ref, watch } from 'vue';
     import Paginator from '@/components/Paginator.vue';
     import { cn } from '@/lib/utils';
+    import { compareField, localeComparator, resolveFieldData, type FieldAccessor } from '@/utils/fieldSort';
 
     const props = withDefaults(
         defineProps<{
-            value: T[];
+            // PrimeVue's value defaults to null and a null or undefined list renders as empty.
+            value?: T[] | null;
             layout?: 'list' | 'grid';
-            sortField?: keyof T & string;
+            // A field name, a dotted path into nested objects, or a function of the item, as PrimeVue accepts.
+            sortField?: FieldAccessor<T>;
             sortOrder?: 1 | -1;
             paginator?: boolean;
             rows?: number;
             rowsPerPageOptions?: number[];
             class?: string;
         }>(),
-        { layout: 'list', sortField: undefined, sortOrder: 1, paginator: false, rows: 10, rowsPerPageOptions: undefined, class: undefined }
+        { value: null, layout: 'list', sortField: undefined, sortOrder: 1, paginator: false, rows: 10, rowsPerPageOptions: undefined, class: undefined }
     );
 
     // A paginator cannot page by zero, and the Paginator select already guards the same way.
@@ -33,14 +36,11 @@
     watch([() => props.value, () => props.sortField, () => props.sortOrder], () => (page.value = 0));
 
     const sorted = computed<T[]>(() => {
+        const value = props.value ?? [];
         const field = props.sortField;
-        if (!field) return props.value;
-        return [...props.value].sort((a, b) => {
-            const left = a[field];
-            const right = b[field];
-            const result = typeof left === 'number' && typeof right === 'number' ? left - right : String(left ?? '').localeCompare(String(right ?? ''));
-            return result * props.sortOrder;
-        });
+        if (!field || value.length === 0) return value;
+        const comparer = localeComparator();
+        return [...value].sort((a, b) => compareField(resolveFieldData(a, field), resolveFieldData(b, field), props.sortOrder, comparer));
     });
 
     const pageCount = computed(() => Math.max(1, Math.ceil(sorted.value.length / pageSize.value)));
@@ -50,7 +50,8 @@
 <template>
     <div :class="cn('flex flex-col', props.class)" data-slot="data-view" :data-layout="props.layout">
         <div v-if="$slots.header" class="mb-4"><slot name="header" /></div>
-        <div v-if="visible.length === 0" class="py-8 text-center text-muted-foreground"><slot name="empty">No records found.</slot></div>
+        <!-- PrimeVue's locale.emptyMessage default; main.ts in the original set no locale override. -->
+        <div v-if="visible.length === 0" class="py-8 text-center text-muted-foreground" data-slot="data-view-empty"><slot name="empty" :layout="props.layout">No available options</slot></div>
         <slot v-else-if="props.layout === 'grid'" name="grid" :items="visible" />
         <slot v-else name="list" :items="visible" />
         <Paginator v-if="props.paginator" v-model:page="page" v-model:page-size="pageSize" :page-count="pageCount" :total="sorted.length" :page-size-options="props.rowsPerPageOptions" />

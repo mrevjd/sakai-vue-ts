@@ -9,7 +9,7 @@
     import { ProductService } from '@/service/ProductService';
     import type { Product } from '@/service/types';
 
-    const products = ref<Product[]>([]);
+    const products = ref<Product[] | null>(null);
     const picklistProducts = ref<[Product[], Product[]]>([[], []]);
     const orderlistProducts = ref<Product[]>([]);
     const options = ref<('list' | 'grid')[]>(['list', 'grid']);
