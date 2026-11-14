@@ -64,6 +64,35 @@ describe('matchModeFns', () => {
         expect(matchModeFilter(row('anything'), 'col', undefined)).toBe(true);
     });
 
+    it('folds accents on both sides in the text modes, as FilterService does', () => {
+        expect(run('Café', { matchMode: 'contains', value: 'cafe' })).toBe(true);
+        expect(run('Cafe', { matchMode: 'contains', value: 'CAFÉ' })).toBe(true);
+        expect(run('Émile', { matchMode: 'startsWith', value: 'em' })).toBe(true);
+        expect(run('Noël', { matchMode: 'endsWith', value: 'el' })).toBe(true);
+        expect(run('Noël', { matchMode: 'equals', value: 'noel' })).toBe(true);
+        expect(run('Noël', { matchMode: 'notEquals', value: 'noel' })).toBe(false);
+        expect(run('Noël', { matchMode: 'notContains', value: 'oe' })).toBe(false);
+    });
+
+    it('fails a null or undefined cell in every text mode but notEquals', () => {
+        for (const matchMode of ['contains', 'startsWith', 'endsWith', 'notContains', 'equals'] as const) {
+            expect(run(null, { matchMode, value: 'x' })).toBe(false);
+            expect(run(undefined, { matchMode, value: 'x' })).toBe(false);
+        }
+        expect(run(null, { matchMode: 'notEquals', value: 'x' })).toBe(true);
+    });
+
+    it('fails a null cell in the numeric comparisons', () => {
+        for (const matchMode of ['lt', 'lte', 'gt', 'gte'] as const) expect(run(null, { matchMode, value: 10 })).toBe(false);
+    });
+
+    // FilterService.notEquals returns false for an empty filter, and the DataTable drops only null constraints.
+    it('rejects every row under notEquals with an empty string, but drops a null or undefined value', () => {
+        expect(run('anything', { matchMode: 'notEquals', value: '' })).toBe(false);
+        expect(run('anything', { matchMode: 'notEquals', value: null })).toBe(true);
+        expect(run('anything', { matchMode: 'notEquals', value: undefined })).toBe(true);
+    });
+
     it('exposes one function per match mode', () => {
         expect(Object.keys(matchModeFns).sort()).toEqual(['between', 'contains', 'dateAfter', 'dateBefore', 'dateIs', 'dateIsNot', 'endsWith', 'equals', 'gt', 'gte', 'in', 'lt', 'lte', 'notContains', 'notEquals', 'startsWith']);
     });
@@ -110,6 +139,20 @@ describe('multi-rule filters', () => {
                 ]
             })
         ).toBe(true);
+    });
+
+    // getActiveFilters removes a null constraint before matching, so under or it does not count as a match.
+    it('drops a rule with no value, so under or only the other rule decides', () => {
+        const filter = (second: unknown) => ({
+            operator: 'or' as const,
+            constraints: [
+                { matchMode: 'startsWith' as const, value: 'zed' },
+                { matchMode: 'contains' as const, value: second }
+            ]
+        });
+        expect(matchModeFilter(row('Amy Elsner'), 'col', filter(null))).toBe(false);
+        expect(matchModeFilter(row('Amy Elsner'), 'col', filter(undefined))).toBe(false);
+        expect(matchModeFilter(row('Amy Elsner'), 'col', { operator: 'or', constraints: [{ matchMode: 'contains', value: null }] })).toBe(true);
     });
 
     // PrimeVue's filter functions skip only undefined, null and '' (no trim); only its active-icon check trims.

@@ -7,7 +7,7 @@
     import { IconFilter, IconPlus, IconTrash } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import type { DataTableFeatures } from './features';
-    import { DEFAULT_MATCH_MODES, MATCH_MODE_LABELS, isBlank, isEmpty, type ColumnFilterValue, type DataTableColumnFilter, type FilterOperator, type MatchMode, type MatchModeFilterValue } from './filters';
+    import { DEFAULT_MATCH_MODES, MATCH_MODE_LABELS, hasRuleValue, isBlank, type ColumnFilterValue, type DataTableColumnFilter, type FilterOperator, type MatchMode, type MatchModeFilterValue } from './filters';
 
     const props = defineProps<{
         column: Column<DataTableFeatures, TData>;
@@ -65,8 +65,9 @@
 
     function apply(): void {
         const rules = draftRules.value.map((rule) => ({ ...rule }));
-        // Every rule blank filters nothing under either operator, so the column carries no filter at all.
-        if (rules.every((rule) => isEmpty(rule.value))) props.column.setFilterValue(undefined);
+        // Rules with no value are dropped before matching, so when all are untouched the column carries no filter.
+        // An emptied text input leaves '', which stays: PrimeVue keeps it and Not equals then passes no row.
+        if (!rules.some(hasRuleValue)) props.column.setFilterValue(undefined);
         else props.column.setFilterValue(multiRule.value ? { operator: draftOperator.value, constraints: rules } : rules[0]);
         open.value = false;
     }
@@ -81,7 +82,8 @@
 
     function onInput(index: number, event: Event): void {
         const raw = (event.target as HTMLInputElement).value;
-        setValue(index, props.filter.type === 'numeric' ? (raw === '' ? '' : Number(raw)) : raw);
+        // Emptied, PrimeVue's InputNumber models null and InputText models '', and the two filter differently.
+        setValue(index, props.filter.type === 'numeric' ? (raw === '' ? undefined : Number(raw)) : raw);
     }
 
     // PrimeVue lights the filter icon from the first rule alone.

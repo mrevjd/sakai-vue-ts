@@ -128,7 +128,7 @@
         getRowId: (row: TData) => String(row[props.rowKey]),
         getSubRows: (row: TData) => (props.subRowsKey ? (row[props.subRowsKey] as TData[] | undefined) : undefined),
         getRowCanExpand: (row) => props.expandable || (props.subRowsKey ? (row.subRows?.length ?? 0) > 0 : false),
-        globalFilterFn: 'includesString',
+        globalFilterFn: 'globalContains',
         // TanStack ANDs this with the column's own enableGlobalFilter, so only the allow-list is decided here.
         getColumnCanGlobalFilter: (column) => (props.globalFilterFields ? props.globalFilterFields.includes(column.id) : true),
         state: {

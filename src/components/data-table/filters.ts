@@ -1,5 +1,6 @@
 import type { FilterFn, Row, RowData, TableFeatures } from '@tanstack/vue-table';
 import { deepEquals } from '@/utils/optionAccess';
+import { removeAccents } from '@/utils/removeAccents';
 import type { DataTableFeatures } from './features';
 
 export type MatchMode = 'startsWith' | 'contains' | 'notContains' | 'endsWith' | 'equals' | 'notEquals' | 'in' | 'lt' | 'lte' | 'gt' | 'gte' | 'between' | 'dateIs' | 'dateIsNot' | 'dateBefore' | 'dateAfter';
@@ -73,8 +74,9 @@ export const MATCH_MODE_LABELS: Record<MatchMode, string> = {
 
 type Predicate = (cell: unknown, value: unknown) => boolean;
 
-function text(cell: unknown): string {
-    return cell == null ? '' : String(cell).toLowerCase();
+// FilterService folds accents and lowercases both sides of every text match.
+function fold(value: unknown): string {
+    return removeAccents(String(value)).toLocaleLowerCase();
 }
 
 function num(value: unknown): number {
@@ -87,35 +89,76 @@ function day(value: unknown): number | null {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
+function isDate(value: unknown): value is Date {
+    return value instanceof Date;
+}
+
+// FilterService's text functions pass every row for an empty filter and fail a null cell.
+function text(match: (cell: string, value: string) => boolean): Predicate {
+    return (cell, value) => {
+        if (value === undefined || value === null || value === '') return true;
+        if (cell === undefined || cell === null) return false;
+        return match(fold(cell), fold(value));
+    };
+}
+
+function equals(cell: unknown, value: unknown): boolean {
+    if (value === undefined || value === null || value === '') return true;
+    if (cell === undefined || cell === null) return false;
+    return isDate(cell) && isDate(value) ? cell.getTime() === value.getTime() : fold(cell) === fold(value);
+}
+
+// The inverse guards are FilterService's own: an empty filter passes no row, which is why typing then deleting
+// text under Not equals empties the table on the original pages.
+function notEquals(cell: unknown, value: unknown): boolean {
+    if (value === undefined || value === null || value === '') return false;
+    if (cell === undefined || cell === null) return true;
+    return isDate(cell) && isDate(value) ? cell.getTime() !== value.getTime() : fold(cell) !== fold(value);
+}
+
+// FilterService's lt, lte, gt and gte: a null cell fails, as it does in the text modes.
+function compare(test: (a: number, b: number) => boolean): Predicate {
+    return (cell, value) => {
+        if (value === undefined || value === null) return true;
+        if (cell === undefined || cell === null) return false;
+        return test(num(cell), num(value));
+    };
+}
+
+// The remaining modes keep their earlier blank-value pass, which FilterService also gives them.
+function unlessEmpty(predicate: Predicate): Predicate {
+    return (cell, value) => isEmpty(value) || predicate(cell, value);
+}
+
 const predicates: Record<MatchMode, Predicate> = {
-    startsWith: (cell, value) => text(cell).startsWith(text(value)),
-    contains: (cell, value) => text(cell).includes(text(value)),
-    notContains: (cell, value) => !text(cell).includes(text(value)),
-    endsWith: (cell, value) => text(cell).endsWith(text(value)),
-    equals: (cell, value) => (typeof cell === 'number' || typeof value === 'number' ? num(cell) === num(value) : text(cell) === text(value)),
-    notEquals: (cell, value) => !predicates.equals(cell, value),
-    in: (cell, value) => Array.isArray(value) && value.some((option) => deepEquals(option, cell)),
-    lt: (cell, value) => num(cell) < num(value),
-    lte: (cell, value) => num(cell) <= num(value),
-    gt: (cell, value) => num(cell) > num(value),
-    gte: (cell, value) => num(cell) >= num(value),
-    between: (cell, value) => {
+    startsWith: text((cell, value) => cell.startsWith(value)),
+    contains: text((cell, value) => cell.includes(value)),
+    notContains: text((cell, value) => !cell.includes(value)),
+    endsWith: text((cell, value) => cell.endsWith(value)),
+    equals,
+    notEquals,
+    in: unlessEmpty((cell, value) => Array.isArray(value) && value.some((option) => deepEquals(option, cell))),
+    lt: compare((a, b) => a < b),
+    lte: compare((a, b) => a <= b),
+    gt: compare((a, b) => a > b),
+    gte: compare((a, b) => a >= b),
+    between: unlessEmpty((cell, value) => {
         if (!Array.isArray(value) || value.length !== 2) return true;
         const n = num(cell);
         return n >= num(value[0]) && n <= num(value[1]);
-    },
-    dateIs: (cell, value) => day(cell) !== null && day(cell) === day(value),
-    dateIsNot: (cell, value) => day(cell) !== null && day(cell) !== day(value),
-    dateBefore: (cell, value) => {
+    }),
+    dateIs: unlessEmpty((cell, value) => day(cell) !== null && day(cell) === day(value)),
+    dateIsNot: unlessEmpty((cell, value) => day(cell) !== null && day(cell) !== day(value)),
+    dateBefore: unlessEmpty((cell, value) => {
         const a = day(cell);
         const b = day(value);
         return a !== null && b !== null && a < b;
-    },
-    dateAfter: (cell, value) => {
+    }),
+    dateAfter: unlessEmpty((cell, value) => {
         const a = day(cell);
         const b = day(value);
         return a !== null && b !== null && a > b;
-    }
+    })
 };
 
 // PrimeVue's filter functions return true for undefined, null, '' or an empty array, without trimming.
@@ -128,9 +171,14 @@ export function isBlank(value: unknown): boolean {
     return isEmpty(value) || (typeof value === 'string' && value.trim() === '');
 }
 
-// A blank rule matches every row, because PrimeVue's filter functions accept an empty value.
+// PrimeVue's getActiveFilters drops a rule whose value is null before matching; the port's drafts hold undefined
+// for that untouched state. Any other value, '' included, goes to the match mode's own function.
+export function hasRuleValue(rule: MatchModeFilterValue): boolean {
+    return rule.value !== undefined && rule.value !== null;
+}
+
 function ruleMatches(cell: unknown, rule: MatchModeFilterValue): boolean {
-    return isEmpty(rule.value) || predicates[rule.matchMode](cell, rule.value);
+    return predicates[rule.matchMode](cell, rule.value);
 }
 
 export const matchModeFns: Record<MatchMode, FilterFn<DataTableFeatures, RowData>> = Object.fromEntries(
@@ -146,8 +194,14 @@ export function matchModeFilter<TFeatures extends TableFeatures, TData extends R
     if (!filterValue) return true;
     const cell = row.getValue(columnId);
     if ('constraints' in filterValue) {
-        if (filterValue.constraints.length === 0) return true;
-        return filterValue.operator === 'or' ? filterValue.constraints.some((rule) => ruleMatches(cell, rule)) : filterValue.constraints.every((rule) => ruleMatches(cell, rule));
+        const rules = filterValue.constraints.filter(hasRuleValue);
+        if (rules.length === 0) return true;
+        return filterValue.operator === 'or' ? rules.some((rule) => ruleMatches(cell, rule)) : rules.every((rule) => ruleMatches(cell, rule));
     }
-    return ruleMatches(cell, filterValue);
+    return !hasRuleValue(filterValue) || ruleMatches(cell, filterValue);
+}
+
+// PrimeVue's global search runs FilterService.contains over each allowed column.
+export function globalContains<TFeatures extends TableFeatures, TData extends RowData>(row: Row<TFeatures, TData>, columnId: string, filterValue: unknown): boolean {
+    return predicates.contains(row.getValue(columnId), filterValue);
 }

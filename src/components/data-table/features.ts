@@ -9,7 +9,6 @@ import {
     createGroupedRowModel,
     createPaginatedRowModel,
     createSortedRowModel,
-    filterFn_includesString,
     globalFilteringFeature,
     rowExpandingFeature,
     rowPaginationFeature,
@@ -21,7 +20,7 @@ import {
     tableFeatures
 } from '@tanstack/vue-table';
 import type { DataTableColumnMeta } from './filters';
-import { matchModeFilter } from './filters';
+import { globalContains, matchModeFilter } from './filters';
 
 // One feature set for every table in the template. TanStack v9 only ships the code for the
 // features listed here, so adding a capability means adding it in this one place.
@@ -41,7 +40,7 @@ export const features = tableFeatures({
     groupedRowModel: createGroupedRowModel(),
     paginatedRowModel: createPaginatedRowModel(),
     sortedRowModel: createSortedRowModel(),
-    filterFns: { includesString: filterFn_includesString, matchMode: matchModeFilter },
+    filterFns: { globalContains, matchMode: matchModeFilter },
     sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, text: sortFn_text },
     // Type-only: makes `columnDef.meta` carry DataTableColumnMeta for every consumer of createColumns().
     columnMeta: {} as DataTableColumnMeta

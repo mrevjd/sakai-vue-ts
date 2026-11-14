@@ -425,7 +425,8 @@ describe('DataTable', () => {
             wrapper.unmount();
         });
 
-        it('keeps every row under Match Any while the second rule is blank', async () => {
+        // The untouched second rule is null, which PrimeVue's getActiveFilters drops, so only the first rule decides.
+        it('ignores an untouched second rule under Match Any', async () => {
             const wrapper = mountRules();
             await wrapper.get('[aria-label="Filter Name"]').trigger('click');
             const operator = q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!;
@@ -436,7 +437,7 @@ describe('DataTable', () => {
             await type(q<HTMLInputElement>('[data-slot=data-table-filter-value]')[0]!, 'ap');
             q<HTMLButtonElement>('[data-slot=data-table-filter-apply]')[0]!.click();
             await nextTick();
-            expect(wrapper.findAll('tbody tr')).toHaveLength(5);
+            expect(wrapper.findAll('tbody tr').map((r) => r.text())).toEqual(['apple']);
             wrapper.unmount();
         });
 
@@ -493,5 +494,62 @@ describe('DataTable', () => {
         const wrapper = mount(DataTable<Product>, { props: { columns: hidden, data: products, rowKey: 'id', initialSorting: [{ id: 'name', desc: false }] } });
         expect(wrapper.find('[data-slot=data-table-sort]').exists()).toBe(false);
         expect(wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())).toEqual(['apple', 'banana', 'cherry', 'date', 'elder']);
+    });
+
+    describe('PrimeVue filter semantics', () => {
+        interface Place extends Record<string, unknown> {
+            id: string;
+            city: string | null;
+            rank: number;
+        }
+        const placeHelper = createColumns<Place>();
+        const placeColumns = placeHelper.columns([
+            placeHelper.accessor('city', { header: 'City', meta: { filter: { type: 'text', operator: 'and', defaultMatchMode: 'notEquals' } } }),
+            placeHelper.accessor('rank', { header: 'Rank', meta: { filter: { type: 'numeric', operator: 'and', defaultMatchMode: 'notEquals' } } })
+        ]);
+        const places: Place[] = [
+            { id: '1', city: 'Montréal', rank: 1 },
+            { id: '2', city: 'Paris', rank: 2 },
+            { id: '3', city: null, rank: 3 }
+        ];
+
+        function mountPlaces(extra: Record<string, unknown> = {}) {
+            return mount(DataTable<Place>, { props: { columns: placeColumns, data: places, rowKey: 'id', ...extra }, attachTo: document.body });
+        }
+
+        async function typeThenDelete(wrapper: ReturnType<typeof mountPlaces>, label: string): Promise<void> {
+            await wrapper.get(`[aria-label="Filter ${label}"]`).trigger('click');
+            const input = document.body.querySelector<HTMLInputElement>('[data-slot=data-table-filter-value]')!;
+            for (const value of ['4', '']) {
+                input.value = value;
+                input.dispatchEvent(new Event('input'));
+                await nextTick();
+            }
+            document.body.querySelector<HTMLButtonElement>('[data-slot=data-table-filter-apply]')!.click();
+            await nextTick();
+        }
+
+        it('folds accents in the global search and skips a null cell', async () => {
+            const wrapper = mountPlaces({ globalFilter: 'montreal' });
+            await nextTick();
+            expect(wrapper.findAll('tbody tr').map((r) => r.findAll('td')[0]!.text())).toEqual(['Montréal']);
+            wrapper.unmount();
+        });
+
+        // InputText leaves '' after typing and deleting, which PrimeVue keeps as an active notEquals filter.
+        it('empties the table after typing then deleting a text filter under Not equals', async () => {
+            const wrapper = mountPlaces();
+            await typeThenDelete(wrapper, 'City');
+            expect(wrapper.findAll('tbody tr[data-depth]')).toHaveLength(0);
+            wrapper.unmount();
+        });
+
+        // InputNumber yields null on delete, and a null constraint is dropped, so the table stays whole.
+        it('keeps every row after typing then deleting a numeric filter under Not equals', async () => {
+            const wrapper = mountPlaces();
+            await typeThenDelete(wrapper, 'Rank');
+            expect(wrapper.findAll('tbody tr[data-depth]')).toHaveLength(3);
+            wrapper.unmount();
+        });
     });
 });
