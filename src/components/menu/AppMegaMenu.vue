@@ -122,10 +122,12 @@
         focusMenubar();
     }
 
-    function hide(_event?: Event, isFocus?: boolean): void {
+    // `keepFocus` is a ruled departure for the outside click: PrimeVue refocuses the menu button there too, which pulls
+    // focus off whatever the user just clicked. Tab, a leaf click and the toggle still refocus it, as in PrimeVue.
+    function hide(_event?: Event, isFocus?: boolean, keepFocus = false): void {
         if (mobileActive.value) {
             mobileActive.value = false;
-            later(() => menubutton.value?.focus({ preventScroll: true }), 1);
+            if (!keepFocus) later(() => menubutton.value?.focus({ preventScroll: true }), 1);
         }
         activeItem.value = null;
         focusedItemInfo.value = { index: -1, key: '', parentKey: '' };
@@ -372,7 +374,7 @@
     // The capture phase sees the click before any handler inside the page can stop it; the click still goes on.
     let outsideClickBound = false;
     function onOutsideClick(event: MouseEvent): void {
-        if (container.value && !container.value.contains(event.target as Node)) hide();
+        if (container.value && !container.value.contains(event.target as Node)) hide(undefined, false, true);
     }
     function bindOutsideClickListener(): void {
         if (outsideClickBound) return;
@@ -428,7 +430,8 @@
         :data-mobile-active="mobileActive"
     >
         <div v-if="slots.start" class="flex items-center" data-slot="app-mega-menu-start"><slot name="start" /></div>
-        <slot :id="menuId" :name="slots.button ? 'button' : 'menubutton'" :class="cn('flex', buttonClass)" :toggleCallback="(event: Event) => toggle(event)">
+        <!-- PrimeVue's .p-megamenu-button is display none above the breakpoint, so a slotted button bound to this class hides too. -->
+        <slot :id="menuId" :name="slots.button ? 'button' : 'menubutton'" :class="cn(queryMatches ? 'flex' : 'hidden', buttonClass)" :toggleCallback="(event: Event) => toggle(event)">
             <a
                 v-if="props.model && props.model.length > 0"
                 v-show="queryMatches"

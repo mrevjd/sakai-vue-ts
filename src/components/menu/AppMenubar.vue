@@ -76,10 +76,12 @@
         focusMenubar();
     }
 
-    function hide(_event?: Event, isFocus?: boolean): void {
+    // `keepFocus` is a ruled departure for the outside click: PrimeVue refocuses the menu button there too, which pulls
+    // focus off whatever the user just clicked. Tab, a leaf click and the toggle still refocus it, as in PrimeVue.
+    function hide(_event?: Event, isFocus?: boolean, keepFocus = false): void {
         if (mobileActive.value) {
             mobileActive.value = false;
-            later(() => focusElement(menubutton.value), 0);
+            if (!keepFocus) later(() => focusElement(menubutton.value), 0);
         }
         activeItemPath.value = [];
         focusedItemInfo.value = initialFocusedItemInfo();
@@ -218,8 +220,8 @@
         const parentItem = processedItem ? activeItemPath.value.find((p) => p.key === processedItem.parentKey) : undefined;
         if (parentItem) {
             if (isGroup(processedItem)) {
-                onItemChange({ processedItem: processedItem! });
-                focusedItemInfo.value = { index: -1, parentKey: processedItem!.key };
+                onItemChange({ processedItem });
+                focusedItemInfo.value = { index: -1, parentKey: processedItem.key };
                 onArrowDownKey(event);
             }
         } else {
@@ -300,7 +302,7 @@
     // The capture phase sees the click before any handler inside the page can stop it; the click still goes on.
     let outsideClickBound = false;
     function onOutsideClick(event: MouseEvent): void {
-        if (container.value && !container.value.contains(event.target as Node)) hide();
+        if (container.value && !container.value.contains(event.target as Node)) hide(undefined, false, true);
     }
     function bindOutsideClickListener(): void {
         if (outsideClickBound) return;
@@ -342,7 +344,8 @@
 <template>
     <div :id="menuId" ref="container" v-bind="$attrs" :class="cn('relative flex items-center gap-2 rounded-lg border border-border bg-card p-1', props.class)" data-slot="app-menubar" :data-mobile="queryMatches" :data-mobile-active="mobileActive">
         <div v-if="slots.start" class="flex items-center" data-slot="app-menubar-start"><slot name="start" /></div>
-        <slot :id="menuId" :name="slots.button ? 'button' : 'menubutton'" :class="cn('flex', buttonClass)" :toggleCallback="(event: Event) => toggle(event)">
+        <!-- PrimeVue's .p-menubar-button is display none above the breakpoint, so a slotted button bound to this class hides too. -->
+        <slot :id="menuId" :name="slots.button ? 'button' : 'menubutton'" :class="cn(queryMatches ? 'flex' : 'hidden', buttonClass)" :toggleCallback="(event: Event) => toggle(event)">
             <a
                 v-if="props.model && props.model.length > 0"
                 v-show="queryMatches"

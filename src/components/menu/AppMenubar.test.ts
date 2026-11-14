@@ -267,12 +267,20 @@ describe('AppMenubar (PrimeVue Menubar)', () => {
         });
 
         it('closes the stack on a click outside and when the breakpoint stops matching', async () => {
+            vi.useFakeTimers();
             const { wrapper } = await setup({ mobile: true });
             const toggle = button(wrapper);
+            const input = document.createElement('input');
+            document.body.appendChild(input);
             await toggle.trigger('click');
-            document.body.click();
+            vi.advanceTimersByTime(1);
+            input.focus();
+            input.click();
             await nextTick();
+            vi.advanceTimersByTime(5);
             expect(toggle.attributes('aria-expanded')).toBe('false');
+            // A ruled departure: PrimeVue's hide() would pull focus off the clicked input onto the menu button.
+            expect(document.activeElement).toBe(input);
             await toggle.trigger('click');
             media!.set(false);
             await nextTick();
@@ -375,5 +383,98 @@ describe('AppMenubar (PrimeVue Menubar)', () => {
                 listeners.restore();
             }
         });
+    });
+});
+
+describe('AppMenubar fix round 1', () => {
+    const button = (wrapper: VueWrapper) => wrapper.get('[role=button][aria-haspopup]');
+
+    it('hides a custom menu button slot above the breakpoint, as PrimeVue hides .p-menubar-button', async () => {
+        const classes: string[] = [];
+        const slot = { button: (p: { class: string }) => (classes.push(p.class), h('button', { class: p.class })) };
+        await setup({ slots: slot });
+        expect(classes.at(-1)!.split(' ')).toContain('hidden');
+        await setup({ mobile: true, slots: slot });
+        expect(classes.at(-1)!.split(' ')).not.toContain('hidden');
+    });
+
+    it('renders a group with a url as an anchor with its href and target, which still opens the group', async () => {
+        const items = model();
+        items[1] = { ...items[1]!, url: 'https://example.test/orders', target: '_blank' };
+        const { wrapper } = await setup({ items });
+        const orders = item(wrapper, 'Orders');
+        expect(orders.element.tagName).toBe('A');
+        expect(orders.attributes('href')).toBe('https://example.test/orders');
+        expect(orders.attributes('target')).toBe('_blank');
+        await orders.trigger('click');
+        expect(openSubmenus(wrapper)).toEqual(['Orders']);
+    });
+
+    it('moves the active descendant with the pointer only while focused', async () => {
+        const { wrapper, focus, active } = await setup();
+        await item(wrapper, 'Orders').trigger('mousemove');
+        expect(active()).toBeUndefined();
+        await focus();
+        await item(wrapper, 'Quit').trigger('mousemove');
+        expect(active()).toBe('Quit');
+    });
+
+    it('on blur drops the focused item and stops hover from moving the open group', async () => {
+        const { wrapper, menubar, active } = await setup();
+        await item(wrapper, 'Customers').trigger('click');
+        expect(active()).toBe('Customers');
+        (menubar.element as HTMLElement).blur();
+        await nextTick();
+        expect(active()).toBeUndefined();
+        await item(wrapper, 'Orders').trigger('mouseenter');
+        expect(openSubmenus(wrapper)).toEqual(['Customers']);
+    });
+
+    it('sets aria-setsize and aria-posinset, counting separators before an item as PrimeVue does', async () => {
+        const { wrapper } = await setup({ items: [{ label: 'A' }, { separator: true }, { label: 'B' }, { label: 'C' }] });
+        const pairs = ['A', 'B', 'C'].map((label) => [item(wrapper, label).attributes('aria-setsize'), item(wrapper, label).attributes('aria-posinset')]);
+        expect(pairs).toEqual([
+            ['3', '1'],
+            ['3', '2'],
+            ['3', '3']
+        ]);
+    });
+
+    it('stacks the open menu list with a z-index and clears it when the stack closes', async () => {
+        const { wrapper, menubar } = await setup({ mobile: true });
+        await button(wrapper).trigger('click');
+        expect((menubar.element as HTMLElement).style.zIndex).not.toBe('');
+        await button(wrapper).trigger('click');
+        expect((menubar.element as HTMLElement).style.zIndex).toBe('');
+    });
+
+    it('hands itemicon the item and class and draws the buttonicon slot', async () => {
+        const icons: string[] = [];
+        const { wrapper } = await setup({
+            mobile: true,
+            slots: {
+                itemicon: (p: { item: { label?: string }; class: string }) => (icons.push(`${p.item.label}:${typeof p.class}`), h('i')),
+                buttonicon: () => h('i', { 'data-testid': 'button-icon' })
+            }
+        });
+        expect(icons).toContain('Customers:string');
+        expect(icons).toContain('Quit:string');
+        expect(button(wrapper).find('[data-testid=button-icon]').exists()).toBe(true);
+    });
+
+    it('reads a custom breakpoint', async () => {
+        await setup({ props: { breakpoint: '600px' } });
+        expect(media!.queries).toContain('(max-width: 600px)');
+    });
+
+    it('closes the stack on a resize while a group is open, on a mouse-only device', async () => {
+        const { wrapper } = await setup({ mobile: true });
+        await button(wrapper).trigger('click');
+        await item(wrapper, 'Customers').trigger('click');
+        await withoutTouch(async () => {
+            window.dispatchEvent(new Event('resize'));
+            await nextTick();
+        });
+        expect(button(wrapper).attributes('aria-expanded')).toBe('false');
     });
 });

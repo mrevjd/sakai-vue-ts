@@ -297,18 +297,13 @@ describe('AppMegaMenu (PrimeVue MegaMenu)', () => {
             expect(wrapper.find('[data-testid=end]').exists()).toBe(true);
         });
 
-        it('hands the item slot hasSubmenu, label and bundles, and submenuicon active', async () => {
+        it('hands the item slot hasSubmenu, label and bundles', async () => {
             const seen: { label: string; hasSubmenu: boolean; keys: string }[] = [];
-            const icons: boolean[] = [];
             const { wrapper } = await setup({
                 slots: {
                     item: (p: { label: string; hasSubmenu: boolean; props: Record<string, Record<string, unknown>> }) => {
                         seen.push({ label: p.label, hasSubmenu: p.hasSubmenu, keys: Object.keys(p.props).join(',') });
                         return h('a', p.props.action, p.label);
-                    },
-                    submenuicon: (p: { active: boolean }) => {
-                        icons.push(p.active);
-                        return h('i');
                     }
                 }
             });
@@ -316,6 +311,13 @@ describe('AppMegaMenu (PrimeVue MegaMenu)', () => {
             expect(seen.find((s) => s.label === 'Kids Item')).toMatchObject({ hasSubmenu: false });
             await item(wrapper, 'Fashion').trigger('click');
             expect(item(wrapper, 'Fashion').attributes('aria-expanded')).toBe('true');
+        });
+
+        it('hands submenuicon whether its root is the open one', async () => {
+            const { wrapper } = await setup({ slots: { submenuicon: (p: { active: boolean }) => h('i', { 'data-testid': 'submenu-icon', 'data-active': String(p.active) }) } });
+            expect(wrapper.findAll('[data-testid=submenu-icon]').map((i) => i.attributes('data-active'))).toEqual(['false', 'false']);
+            await item(wrapper, 'Fashion').trigger('click');
+            expect(wrapper.findAll('[data-testid=submenu-icon]').map((i) => i.attributes('data-active'))).toEqual(['true', 'false']);
         });
 
         it('leaves no document click, window resize or media query listener behind after unmount', async () => {
@@ -332,5 +334,150 @@ describe('AppMegaMenu (PrimeVue MegaMenu)', () => {
                 listeners.restore();
             }
         });
+    });
+});
+
+describe('AppMegaMenu fix round 1', () => {
+    const button = (wrapper: VueWrapper) => wrapper.get('[role=button][aria-haspopup]');
+
+    it('keeps focus where an outside click put it when that click closes the stack (a ruled departure)', async () => {
+        vi.useFakeTimers();
+        const { wrapper } = await setup({ mobile: true });
+        const input = document.createElement('input');
+        document.body.appendChild(input);
+        await button(wrapper).trigger('click');
+        vi.advanceTimersByTime(1);
+        input.focus();
+        input.click();
+        await nextTick();
+        vi.advanceTimersByTime(5);
+        expect(button(wrapper).attributes('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(input);
+    });
+
+    it('still returns focus to the menu button when a leaf closes the stack', async () => {
+        vi.useFakeTimers();
+        const { wrapper } = await setup({ mobile: true });
+        await button(wrapper).trigger('click');
+        vi.advanceTimersByTime(1);
+        await item(wrapper, 'Fashion').trigger('click');
+        await item(wrapper, 'Kids Item').trigger('click');
+        vi.advanceTimersByTime(1);
+        expect(document.activeElement).toBe(button(wrapper).element);
+    });
+
+    it('hides a custom menu button slot above the breakpoint, as PrimeVue hides .p-megamenu-button', async () => {
+        const classes: string[] = [];
+        const slot = { button: (p: { class: string }) => (classes.push(p.class), h('button', { class: p.class })) };
+        await setup({ slots: slot });
+        expect(classes.at(-1)!.split(' ')).toContain('hidden');
+        await setup({ mobile: true, slots: slot });
+        expect(classes.at(-1)!.split(' ')).not.toContain('hidden');
+    });
+
+    it('renders a root group with a url as an anchor with its href and target', async () => {
+        const items = model();
+        items[0] = { ...items[0]!, url: 'https://example.test/fashion', target: '_blank' };
+        const { wrapper } = await setup({ items });
+        const fashion = item(wrapper, 'Fashion');
+        expect(fashion.element.tagName).toBe('A');
+        expect(fashion.attributes('href')).toBe('https://example.test/fashion');
+        expect(fashion.attributes('target')).toBe('_blank');
+        await fashion.trigger('click');
+        expect(openPanels(wrapper)).toEqual(['Fashion']);
+    });
+
+    it('opens from the menu button with Enter and Space', async () => {
+        const { wrapper } = await setup({ mobile: true });
+        await button(wrapper).trigger('keydown', { code: 'Enter', key: 'Enter' });
+        expect(button(wrapper).attributes('aria-expanded')).toBe('true');
+        await button(wrapper).trigger('keydown', { code: 'Space', key: ' ' });
+        expect(button(wrapper).attributes('aria-expanded')).toBe('false');
+    });
+
+    it('closes the stack on a resize while a root is open, on a mouse-only device', async () => {
+        const { wrapper } = await setup({ mobile: true });
+        await button(wrapper).trigger('click');
+        await item(wrapper, 'Fashion').trigger('click');
+        await withoutTouch(async () => {
+            window.dispatchEvent(new Event('resize'));
+            await nextTick();
+        });
+        expect(button(wrapper).attributes('aria-expanded')).toBe('false');
+    });
+
+    it('reads a custom breakpoint and defaults scrollHeight to 20rem', async () => {
+        const { menubar } = await setup({ props: { breakpoint: '600px' } });
+        expect(media!.queries).toContain('(max-width: 600px)');
+        expect((menubar.element as HTMLElement).style.maxHeight).toBe('20rem');
+    });
+
+    it('jumps by typed characters among roots and inside a panel', async () => {
+        vi.useFakeTimers();
+        const { press, focus, active } = await setup();
+        await focus();
+        await press('KeyE', 'e');
+        expect(active()).toBe('Electronics');
+        vi.advanceTimersByTime(500);
+        await press('Home');
+        await press('ArrowDown');
+        await press('ArrowDown');
+        await press('KeyK', 'k');
+        expect(active()).toBe('Kids Item');
+    });
+
+    it('goes to the first and last leaf of an open panel with Home and End', async () => {
+        const { press, focus, active } = await setup();
+        await focus();
+        await press('ArrowDown');
+        await press('ArrowDown');
+        await press('End');
+        expect(active()).toBe('Kids Item');
+        await press('Home');
+        expect(active()).toBe('Woman Item');
+    });
+
+    it('jumps to the next column with ArrowRight in a vertical panel', async () => {
+        const { press, focus, active } = await setup({ props: { orientation: 'vertical' } });
+        await focus();
+        await press('ArrowRight');
+        await press('ArrowRight');
+        expect(active()).toBe('Woman Item');
+        await press('ArrowRight');
+        expect(active()).toBe('Kids Item');
+    });
+
+    it('skips disabled roots and leaves with the arrows', async () => {
+        const items: MegaMenuItem[] = [
+            { label: 'Fashion', items: [[{ label: 'Woman', items: [{ label: 'Woman Item' }, { label: 'Locked', disabled: true }, { label: 'Woman Other' }] }]] },
+            { label: 'Closed', disabled: true, items: [[{ label: 'X', items: [{ label: 'Y' }] }]] },
+            { label: 'Docs' }
+        ];
+        const { press, focus, active } = await setup({ items });
+        await focus();
+        await press('ArrowRight');
+        expect(active()).toBe('Docs');
+        await press('Home');
+        await press('ArrowDown');
+        await press('ArrowDown');
+        await press('ArrowDown');
+        expect(active()).toBe('Woman Other');
+    });
+
+    it('hands itemicon the item and class, and draws the button and buttonicon slots', async () => {
+        const icons: string[] = [];
+        const { wrapper } = await setup({
+            mobile: true,
+            slots: {
+                itemicon: (p: { item: { label?: string }; class: string }) => (icons.push(`${p.item.label}:${typeof p.class}`), h('i')),
+                buttonicon: () => h('i', { 'data-testid': 'button-icon' })
+            }
+        });
+        expect(icons).toContain('Fashion:string');
+        expect(icons).toContain('Kids Item:string');
+        expect(button(wrapper).find('[data-testid=button-icon]').exists()).toBe(true);
+        const custom = await setup({ mobile: true, slots: { button: () => h('button', { 'data-testid': 'custom-button' }) } });
+        expect(custom.wrapper.find('[data-testid=custom-button]').exists()).toBe(true);
+        expect(custom.wrapper.find('[role=button][aria-haspopup]').exists()).toBe(false);
     });
 });

@@ -60,6 +60,13 @@ export function isMenuItemDisabled(item: Pick<MenuModelItem, 'disabled'>): boole
     return typeof item.disabled === 'function' ? !!item.disabled() : !!item.disabled;
 }
 
+// A group item's own element. PrimeVue draws every item, groups included, as `<a :href="url" :target>`, so a group
+// with a url is an anchor that navigates as well as opening its submenu; one without stays a native button.
+export function groupElementAttrs(item: MenuModelItem): Record<string, unknown> {
+    if (!item.url) return { type: 'button', disabled: isDisabled(item) };
+    return { href: item.url, target: item.target, rel: item.target === '_blank' ? 'noopener noreferrer' : undefined, class: isDisabled(item) ? 'pointer-events-none opacity-50' : undefined };
+}
+
 export function runCommand(item: MenuModelItem, event: Event): void {
     if (isDisabled(item)) return;
     item.command?.({ originalEvent: event, item });
