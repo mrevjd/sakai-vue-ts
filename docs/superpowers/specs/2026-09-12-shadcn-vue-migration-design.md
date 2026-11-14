@@ -462,3 +462,6 @@ Recorded from the user after the Plan 4 parity audits. Each overrides the sectio
    - The six content changes this spec made for a shadcn template stay: the Button page label "shadcn-vue" (B90),
      the "Tree with Filter" card (B123), the Blocks hero "Blocks" and its shadcn-vue link (B133, B134), the sidebar's
      "All Blocks" link to shadcn-vue (S5), and the footer linking this repository (S6).
+4. 2026-11-14: "Basically I want the look and feel of the sakai template with all its colors, spacing, fonts,
+   settings etc ported to use shadcn-vue." shadcn-vue and Tailwind are the implementation; the Sakai template's look
+   and feel under each PrimeVue preset is the standard every page, component and setting is measured against.
