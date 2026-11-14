@@ -61,6 +61,41 @@ describe('toCsv', () => {
         expect(toCsv([{ name: when, price: [1, 2] }], columns)).toBe(`"Name","Price"\n"${String(when)}","1,2"\n`);
         expect(toCsv([{ name: { a: 1 }, price: Object.assign(Object.create(null), { b: 2 }) }], columns)).toBe('"Name","Price"\n"{""a"":1}","{""b"":2}"\n');
     });
+
+    it('neutralises a formula reached through an array or a custom toString', () => {
+        expect(toCsv([{ name: ['=HYPERLINK("http://x")', 'y'], price: { toString: () => '@x' } }], columns)).toBe('"Name","Price"\n"\'=HYPERLINK(""http://x""),y","\'@x"\n');
+    });
+
+    it('leaves dates, negative bigints and booleans unguarded', () => {
+        const when = new Date(Date.UTC(2026, 8, 12, 10, 0, 0));
+        expect(toCsv([{ name: when, price: -5n }], columns)).toBe(`"Name","Price"\n"${String(when)}","-5"\n`);
+        expect(toCsv([{ name: false, price: -0.5 }], columns)).toBe('"Name","Price"\n"false","-0.5"\n');
+    });
+
+    it('falls back to String() for an object JSON cannot write', () => {
+        const cyclic: Record<string, unknown> = { a: 1 };
+        cyclic.self = cyclic;
+        expect(toCsv([{ name: cyclic, price: { big: 1n } }], columns)).toBe('"Name","Price"\n"[object Object]","[object Object]"\n');
+    });
+
+    it('still writes a cell for a null-prototype object JSON cannot write, which String() cannot convert either', () => {
+        const cyclic = Object.create(null) as Record<string, unknown>;
+        cyclic.self = cyclic;
+        expect(toCsv([{ name: cyclic, price: 1 }], columns)).toBe('"Name","Price"\n"[object Object]","1"\n');
+    });
+
+    it('leaves headers unguarded, as they come from column definitions', () => {
+        expect(toCsv([], [{ key: 'a', header: '=Total' }])).toBe('"=Total"\n');
+    });
+
+    it('joins cells with the separator, as csvSeparator does', () => {
+        expect(toCsv([{ name: 'a;b', price: 1 }], columns, { separator: ';' })).toBe('"Name";"Price"\n"a;b";"1"\n');
+    });
+
+    // generateCSV's footer loop writes the footer cells after the \n that ends the body, with no \n after them.
+    it('writes the footer row after the trailing LF, quoted and joined by the separator', () => {
+        expect(toCsv([{ name: 'a', price: 1 }], columns, { separator: ';', footers: ['Total', 'Sum "x"'] })).toBe('"Name";"Price"\n"a";"1"\n"Total";"Sum ""x"""');
+    });
 });
 
 describe('downloadCsv', () => {
@@ -86,18 +121,26 @@ describe('downloadCsv', () => {
     }
 
     // @primeuix/utils exportCSV: an application/csv blob saved through a hidden download link.
-    it('saves an application/csv blob under the given name through a link it removes, and revokes the URL', () => {
-        const { createObjectURL, revokeObjectURL, click, downloads } = stubDownload();
+    it('saves an application/csv blob under the given name through a link it removes, and revokes the URL later', () => {
+        vi.useFakeTimers();
+        try {
+            const { createObjectURL, revokeObjectURL, click, downloads } = stubDownload();
 
-        downloadCsv('download.csv', '"Name"\n"x"\n');
+            downloadCsv('download.csv', '"Name"\n"x"\n');
 
-        expect(createObjectURL).toHaveBeenCalledTimes(1);
-        const blob = createObjectURL.mock.calls[0]![0] as Blob;
-        expect(blob.type).toBe('application/csv;charset=utf-8;');
-        expect(click).toHaveBeenCalledTimes(1);
-        expect(downloads).toEqual(['download.csv']);
-        expect(revokeObjectURL).toHaveBeenCalledWith('blob:csv');
-        expect(document.querySelector('a[download]')).toBeNull();
+            expect(createObjectURL).toHaveBeenCalledTimes(1);
+            const blob = createObjectURL.mock.calls[0]![0] as Blob;
+            expect(blob.type).toBe('application/csv;charset=utf-8;');
+            expect(click).toHaveBeenCalledTimes(1);
+            expect(downloads).toEqual(['download.csv']);
+            expect(document.querySelector('a[download]')).toBeNull();
+            // A browser may read the URL after click() returns, so it must still resolve then.
+            expect(revokeObjectURL).not.toHaveBeenCalled();
+            vi.runAllTimers();
+            expect(revokeObjectURL).toHaveBeenCalledWith('blob:csv');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('starts the file with a UTF-8 byte order mark, as generateCSV does', async () => {
