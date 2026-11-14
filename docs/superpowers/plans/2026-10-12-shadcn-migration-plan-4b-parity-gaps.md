@@ -842,3 +842,55 @@ Run `claude-review-suite:code-review` and `claude-review-suite:security-review` 
 - [ ] **Step 4: Browser checklist**
 
 No browser is available in this session. List every item the audits marked "Could not check" for the user's browser pass.
+
+---
+
+## Tasks appended from the audit
+
+The parity audit (Task 1) found 141 confirmed behaviour gaps owned by this plan. The tasks below group them by
+component. Each task's requirements are its gap rows in
+`.superpowers/sdd/2026-10-12-shadcn-migration-plan-4b-parity-gaps/parity-gaps-final.md` (ID, current location,
+original or PrimeVue source line, what differs, the required end state, and the verifier's corrections, which take
+precedence over the auditor's wording). The rows carry exact source references, so the plan does not repeat them;
+the implementer reads the rows, the cited original (`git show main:<path>`) and the cited PrimeVue source before
+writing anything.
+
+Common to every appended task:
+
+- Tests first for every gap with logic (state, keyboard, selection, filtering, paging, parsing): a failing test that
+  states the original behaviour, then the fix. Pure markup or content gaps (an icon, a label, a column width) need
+  no test; the report says which gaps those were.
+- Tests select by `data-slot`, ARIA attributes or role. Keyboard behaviour is tested by dispatching the key on the
+  focused element and asserting focus or state, not by calling handlers directly.
+- Colour, size, padding, radius, shadow and animation are Plan 4c's, not these tasks', even where a row mentions
+  them; a task fixes the behaviour part of a mixed row and names the look part in its report.
+- A vendored file under `src/components/ui` changes only when the behaviour cannot be reached through props or a
+  local wrapper, with a comment saying why.
+- Rows waiting on the user's decision (B9, B57, B90, B123, B133, B134) are not done until decided; a task that holds
+  one of them leaves it untouched and says so.
+- Verify each task with `bun run type-check`, `bun run lint`, the covering tests and then the full `bun run test`,
+  `bun run build`, and `bunx prettier --check` on the touched files. One commit per task, or one per component when
+  a task spans several.
+
+| Task | Gaps | Area |
+| --- | --- | --- |
+| 7 | B1-B8, B10-B14 | DataTable: empty state, select-all across pages, header-cell sort, row hover, loading, page reset, accent folding, grouping spans and sticky header, expander column, keyboard rows, popover selection |
+| 8 | B15-B19, B21-B23 | DataTable filter menus (after Tasks 3 and 4): funnel placement, Select for match modes, Activity initial filter, Verified layout, Status clear, draft kept, filled funnel, close on scroll and resize (also Popover and ConfirmPopover) |
+| 9 | B24-B27 | DataView: empty text and slot, sorting, page keeping, the missing options |
+| 10 | B28-B32 | TieredMenu, Menu and PanelMenu: click-to-open, single path, close on leaf and outside click, roving keyboard, PanelMenu single-open |
+| 11 | B33-B42 | Menubar and MegaMenu (responsive, keyboard, click-first), Breadcrumb links, ContextMenu target, non-modal dropdowns, Options chevron, popup alignment, SplitButton keyboard and props |
+| 12 | B43-B55 | Dialogs (mask click, drag, initial focus), ConfirmPopover semantics and focus, price format in the popover table, tooltips (position, delay, hover only), Crud confirm dialogs and dialog buttons |
+| 13 | B56, B58, B59 | Crud and Recent Sales column widths, number fields in the product dialog, new-product defaults |
+| 14 | B60-B68 | Textareas, Select placement, AutoComplete (debounce, minimum length, keys, chips, list), MultiSelect select-all, filter placeholders |
+| 15 | B69-B73 | DatePicker: typed input, month and year views, weekday labels, inert other-month days, re-click keeps the value |
+| 16 | B74-B80, B84 | Number fields, slider sync, StarRating keys, in-page ColorPicker panel, Knob keys, SelectButton tab stops, the formatted price field |
+| 17 | B81-B83, B124-B129 | TreeSelect expansion and keys, tree icons, Tree and TreeTable checkbox mode, TreeTable cell layout and partial state, Tree keyboard |
+| 18 | B85, B86 | Quill toolbar and the preview |
+| 19 | B87-B89, B91-B94 | Messages (icons, dynamic messages), toasts (stacking), progress label, avatars, chip remove, brand marks |
+| 20 | B95-B102 | FileUpload |
+| 21 | B103-B113 | PickList and OrderList |
+| 22 | B114-B121 | Carousel, Image, Galleria |
+| 23 | B122, B130-B132 | Horizontal Timeline labels, Tabs keyboard, Splitter ratio and keyboard |
+
+Tasks 7 to 23 run after Task 5 and before Task 6, in table order. Each is dispatched with its brief (this section
+plus its rows) and reviewed against the same rows.
