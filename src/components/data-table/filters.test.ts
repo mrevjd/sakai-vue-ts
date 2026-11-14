@@ -68,3 +68,52 @@ describe('matchModeFns', () => {
         expect(Object.keys(matchModeFns).sort()).toEqual(['between', 'contains', 'dateAfter', 'dateBefore', 'dateIs', 'dateIsNot', 'endsWith', 'equals', 'gt', 'gte', 'in', 'lt', 'lte', 'notContains', 'notEquals', 'startsWith']);
     });
 });
+
+describe('multi-rule filters', () => {
+    it('requires every rule under and, and any rule under or', () => {
+        expect(
+            matchModeFilter(row('Amy Elsner'), 'col', {
+                operator: 'and',
+                constraints: [
+                    { matchMode: 'startsWith', value: 'amy' },
+                    { matchMode: 'endsWith', value: 'x' }
+                ]
+            })
+        ).toBe(false);
+        expect(
+            matchModeFilter(row('Amy Elsner'), 'col', {
+                operator: 'or',
+                constraints: [
+                    { matchMode: 'startsWith', value: 'zed' },
+                    { matchMode: 'contains', value: 'els' }
+                ]
+            })
+        ).toBe(true);
+    });
+
+    it('treats a blank rule as a match, as PrimeVue does, so a blank rule under or matches every row', () => {
+        expect(
+            matchModeFilter(row('Amy Elsner'), 'col', {
+                operator: 'or',
+                constraints: [
+                    { matchMode: 'startsWith', value: 'zed' },
+                    { matchMode: 'contains', value: '' }
+                ]
+            })
+        ).toBe(true);
+        expect(
+            matchModeFilter(row('Amy Elsner'), 'col', {
+                operator: 'and',
+                constraints: [
+                    { matchMode: 'startsWith', value: 'amy' },
+                    { matchMode: 'contains', value: null }
+                ]
+            })
+        ).toBe(true);
+    });
+
+    // PrimeVue's filter functions skip only undefined, null and '' (no trim); only its active-icon check trims.
+    it('keeps a whitespace-only value as a real filter value, as PrimeVue does', () => {
+        expect(matchModeFilter(row('Amy Elsner'), 'col', { matchMode: 'startsWith', value: '   ' })).toBe(false);
+    });
+});

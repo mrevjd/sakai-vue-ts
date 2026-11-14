@@ -365,4 +365,105 @@ describe('DataTable', () => {
             expect(child!.findAll('td')[1]!.attributes('style')).toContain('padding-left');
         });
     });
+
+    describe('multi-rule filter menus', () => {
+        const ruleColumns = helper.columns([helper.accessor('name', { header: 'Name', meta: { filter: { type: 'text', operator: 'and' } } })]);
+
+        function mountRules() {
+            return mount(DataTable<Product>, { props: { columns: ruleColumns, data: products, rowKey: 'id' }, attachTo: document.body });
+        }
+
+        function q<T extends Element>(selector: string): T[] {
+            return Array.from(document.body.querySelectorAll<T>(selector));
+        }
+
+        async function type(input: HTMLInputElement, value: string): Promise<void> {
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await nextTick();
+        }
+
+        it('adds a rule up to two, removes it again, and only offers Remove with more than one rule', async () => {
+            const wrapper = mountRules();
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            expect(q('[data-slot=data-table-filter-rule]')).toHaveLength(1);
+            expect(q('[data-slot=data-table-filter-remove-rule]')).toHaveLength(0);
+            q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
+            await nextTick();
+            expect(q('[data-slot=data-table-filter-rule]')).toHaveLength(2);
+            expect(q('[data-slot=data-table-filter-remove-rule]')).toHaveLength(2);
+            expect(q('[data-slot=data-table-filter-add-rule]')).toHaveLength(0);
+            q<HTMLButtonElement>('[data-slot=data-table-filter-remove-rule]')[1]!.click();
+            await nextTick();
+            expect(q('[data-slot=data-table-filter-rule]')).toHaveLength(1);
+            wrapper.unmount();
+        });
+
+        it('applies two rules under Match Any and restores both when reopened', async () => {
+            const wrapper = mountRules();
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            const operator = q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!;
+            expect(Array.from(operator.options).map((o) => o.text)).toEqual(['Match All', 'Match Any']);
+            operator.value = 'or';
+            operator.dispatchEvent(new Event('change'));
+            q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
+            await nextTick();
+            const inputs = q<HTMLInputElement>('[data-slot=data-table-filter-value]');
+            await type(inputs[0]!, 'ap');
+            await type(inputs[1]!, 'ch');
+            q<HTMLButtonElement>('[data-slot=data-table-filter-apply]')[0]!.click();
+            await nextTick();
+            expect(
+                wrapper
+                    .findAll('tbody tr')
+                    .map((r) => r.text())
+                    .sort()
+            ).toEqual(['apple', 'cherry']);
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            expect(q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!.value).toBe('or');
+            expect(q<HTMLInputElement>('[data-slot=data-table-filter-value]').map((i) => i.value)).toEqual(['ap', 'ch']);
+            wrapper.unmount();
+        });
+
+        it('keeps every row under Match Any while the second rule is blank', async () => {
+            const wrapper = mountRules();
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            const operator = q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!;
+            operator.value = 'or';
+            operator.dispatchEvent(new Event('change'));
+            q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
+            await nextTick();
+            await type(q<HTMLInputElement>('[data-slot=data-table-filter-value]')[0]!, 'ap');
+            q<HTMLButtonElement>('[data-slot=data-table-filter-apply]')[0]!.click();
+            await nextTick();
+            expect(wrapper.findAll('tbody tr')).toHaveLength(5);
+            wrapper.unmount();
+        });
+
+        it('resets to one blank rule with the default operator on Clear', async () => {
+            const wrapper = mountRules();
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            const operator = q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!;
+            operator.value = 'or';
+            operator.dispatchEvent(new Event('change'));
+            q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
+            await nextTick();
+            q<HTMLButtonElement>('[data-slot=data-table-filter-clear]')[0]!.click();
+            await nextTick();
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            expect(q('[data-slot=data-table-filter-rule]')).toHaveLength(1);
+            expect(q<HTMLSelectElement>('[data-slot=data-table-filter-operator]')[0]!.value).toBe('and');
+            wrapper.unmount();
+        });
+
+        it('starts a rule on the configured default match mode', async () => {
+            const statusColumns = helper.columns([helper.accessor('name', { header: 'Name', meta: { filter: { type: 'text', operator: 'or', defaultMatchMode: 'equals' } } })]);
+            const wrapper = mount(DataTable<Product>, { props: { columns: statusColumns, data: products, rowKey: 'id' }, attachTo: document.body });
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            q<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')[0]!.click();
+            await nextTick();
+            expect(q<HTMLSelectElement>('[data-slot=data-table-filter-mode]').map((s) => s.value)).toEqual(['equals', 'equals']);
+            wrapper.unmount();
+        });
+    });
 });

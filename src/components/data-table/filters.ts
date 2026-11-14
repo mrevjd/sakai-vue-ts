@@ -9,12 +9,28 @@ export interface MatchModeFilterValue {
     value: unknown;
 }
 
+export type FilterOperator = 'and' | 'or';
+
+// PrimeVue's `{ operator, constraints }` filter model: several rules on one column joined by AND or OR.
+export interface ConstraintFilterValue {
+    operator: FilterOperator;
+    constraints: MatchModeFilterValue[];
+}
+
+export type ColumnFilterValue = MatchModeFilterValue | ConstraintFilterValue;
+
 export interface DataTableColumnFilter {
     type: 'text' | 'numeric' | 'date' | 'custom';
-    /** Match modes offered in the menu; the first is the default. Omit, or pass an empty list, for the type's default list. */
+    /** Match modes offered in the menu. Omit, or pass an empty list, for the type's default list. */
     matchModes?: MatchMode[];
-    /** Hide the match-mode select and keep the first (or only) mode. */
+    /** The mode a rule starts on; defaults to the first of `matchModes`. */
+    defaultMatchMode?: MatchMode;
+    /** Hide the match-mode select and keep the default mode. */
     showMatchModes?: boolean;
+    /** Turns on multi-rule filtering with this initial operator, as PrimeVue's filter `operator` does. */
+    operator?: FilterOperator;
+    /** The most rules Add Rule allows; PrimeVue's default is 2. */
+    maxConstraints?: number;
     placeholder?: string;
 }
 
@@ -99,8 +115,19 @@ const predicates: Record<MatchMode, Predicate> = {
     }
 };
 
-function isEmpty(value: unknown): boolean {
+// PrimeVue's filter functions return true for undefined, null, '' or an empty array, without trimming.
+export function isEmpty(value: unknown): boolean {
     return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+}
+
+// PrimeVue's isFilterBlank, which only decides whether the filter icon shows as active: it also trims.
+export function isBlank(value: unknown): boolean {
+    return isEmpty(value) || (typeof value === 'string' && value.trim() === '');
+}
+
+// A blank rule matches every row, because PrimeVue's filter functions accept an empty value.
+function ruleMatches(cell: unknown, rule: MatchModeFilterValue): boolean {
+    return isEmpty(rule.value) || predicates[rule.matchMode](cell, rule.value);
 }
 
 export const matchModeFns: Record<MatchMode, FilterFn<DataTableFeatures, RowData>> = Object.fromEntries(
@@ -112,7 +139,12 @@ export const matchModeFns: Record<MatchMode, FilterFn<DataTableFeatures, RowData
 // Generic over the feature set rather than typed `FilterFn<DataTableFeatures, RowData>`: features.ts
 // registers this function, so naming DataTableFeatures here would put it inside its own type's
 // initializer (TS2502). The generic still unifies with the `filterFns` slot's `FilterFn<any, any>`.
-export function matchModeFilter<TFeatures extends TableFeatures, TData extends RowData>(row: Row<TFeatures, TData>, columnId: string, filterValue: MatchModeFilterValue | undefined): boolean {
-    if (!filterValue || isEmpty(filterValue.value)) return true;
-    return predicates[filterValue.matchMode](row.getValue(columnId), filterValue.value);
+export function matchModeFilter<TFeatures extends TableFeatures, TData extends RowData>(row: Row<TFeatures, TData>, columnId: string, filterValue: ColumnFilterValue | undefined): boolean {
+    if (!filterValue) return true;
+    const cell = row.getValue(columnId);
+    if ('constraints' in filterValue) {
+        if (filterValue.constraints.length === 0) return true;
+        return filterValue.operator === 'or' ? filterValue.constraints.some((rule) => ruleMatches(cell, rule)) : filterValue.constraints.every((rule) => ruleMatches(cell, rule));
+    }
+    return ruleMatches(cell, filterValue);
 }
