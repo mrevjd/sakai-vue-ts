@@ -44,6 +44,10 @@ export interface DataTableColumnMeta {
     /** `false` hides the header's sort control; the column still orders rows through initialSorting, as a
      *  PrimeVue sortField on a column without `sortable` does. */
     sortable?: boolean;
+    /** PrimeVue's exportable: `false` leaves the column out of exportCSV. */
+    exportable?: boolean;
+    /** PrimeVue's exportHeader: the column's name in exportCSV, in place of its header. */
+    exportHeader?: string;
 }
 
 export const DEFAULT_MATCH_MODES: Record<DataTableColumnFilter['type'], MatchMode[]> = {

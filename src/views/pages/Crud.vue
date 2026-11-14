@@ -16,7 +16,6 @@
     import { useToast } from '@/composables/useToast';
     import { ProductService } from '@/service/ProductService';
     import type { Product } from '@/service/types';
-    import { downloadCsv, toCsv } from '@/utils/csv';
     import { formatCurrency } from '@/utils/currency';
 
     type Row = Product & Record<string, unknown>;
@@ -24,7 +23,7 @@
 
     const toast = useToast();
     // Generic SFCs compile to a function type, so InstanceType cannot name the exposed surface; this is the part of it used here.
-    const table = ref<{ visibleRows: () => Row[] } | null>(null);
+    const table = ref<{ exportCSV: () => void } | null>(null);
 
     const products = ref<Row[]>([]);
     const selectedProducts = ref<Row[]>([]);
@@ -153,16 +152,7 @@
     }
 
     function exportCSV(): void {
-        const rows = table.value?.visibleRows() ?? products.value;
-        const csv = toCsv(rows, [
-            { key: 'code', header: 'Code' },
-            { key: 'name', header: 'Name' },
-            { key: 'price', header: 'Price' },
-            { key: 'category', header: 'Category' },
-            { key: 'rating', header: 'Reviews' },
-            { key: 'inventoryStatus', header: 'Status' }
-        ]);
-        downloadCsv('products.csv', csv);
+        table.value?.exportCSV();
     }
 </script>
 

@@ -15,6 +15,8 @@
     import { features, type DataTableFeatures } from './features';
     import { cloneFilterValue, useFilterDrafts, type InitialColumnFilter } from './filterDrafts';
     import type { DataTableColumnFilter, DataTableColumnMeta } from './filters';
+    import { tableCsv, type ExportCsvOptions } from './exportCsv';
+    import { downloadCsv } from '@/utils/csv';
 
     const props = withDefaults(
         defineProps<{
@@ -39,6 +41,8 @@
             initialSorting?: SortingState;
             /** Filters applied on first paint, which clearFilters() restores, as PrimeVue's filters model starts from them. */
             initialFilters?: InitialColumnFilter[];
+            /** PrimeVue's exportFilename: exportCSV saves `<name>.csv`. */
+            exportFilename?: string;
             class?: HTMLAttributes['class'];
         }>(),
         {
@@ -58,6 +62,7 @@
             groupBy: undefined,
             initialSorting: () => [],
             initialFilters: () => [],
+            exportFilename: 'download',
             class: undefined
         }
     );
@@ -363,14 +368,23 @@
         table.toggleAllRowsExpanded(false);
     }
 
+    // Group rows borrow their first leaf's original, so they are dropped to keep an export free of duplicates.
+    function visibleRows(): TData[] {
+        return table
+            .getPrePaginatedRowModel()
+            .rows.filter((row) => !row.getIsGrouped())
+            .map((row) => row.original);
+    }
+
+    // PrimeVue's exportCSV: the filtered and sorted rows of every page, or the selection prop with selectionOnly.
+    function exportCSV(options: ExportCsvOptions = {}): void {
+        downloadCsv(`${props.exportFilename}.csv`, tableCsv(table.getAllLeafColumns(), options.selectionOnly ? selection.value : visibleRows()));
+    }
+
     defineExpose({
         table,
-        // Group rows borrow their first leaf's original, so they are dropped to keep an export free of duplicates.
-        visibleRows: (): TData[] =>
-            table
-                .getPrePaginatedRowModel()
-                .rows.filter((row) => !row.getIsGrouped())
-                .map((row) => row.original),
+        visibleRows,
+        exportCSV,
         selectedRows: (): TData[] => table.getSelectedRowModel().flatRows.map((row) => row.original),
         clearFilters,
         expandAll,
