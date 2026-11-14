@@ -171,10 +171,52 @@ describe('DataTable', () => {
         expect((wrapper.vm as unknown as Exposed).selectedRows()).toHaveLength(0);
     });
 
-    it('selects every row on the page from the header checkbox', async () => {
-        const wrapper = make({ selectable: true });
-        await wrapper.findAll('[data-slot=checkbox]')[0]!.trigger('click');
-        expect((wrapper.vm as unknown as Exposed).selectedRows().map((p) => p.name)).toEqual(['banana', 'apple']);
+    describe('header checkbox', () => {
+        function header(wrapper: ReturnType<typeof make>) {
+            return wrapper.get('thead [data-slot=checkbox]');
+        }
+
+        function selected(wrapper: ReturnType<typeof make>): string[] {
+            return (wrapper.vm as unknown as Exposed)
+                .selectedRows()
+                .map((p) => p.name)
+                .sort();
+        }
+
+        // PrimeVue's toggleRowsWithCheckbox sets the selection to processedData: every page, after filtering.
+        it('selects every row on every page', async () => {
+            const wrapper = make({ selectable: true });
+            await header(wrapper).trigger('click');
+            expect(selected(wrapper)).toEqual(['apple', 'banana', 'cherry', 'date', 'elder']);
+            expect(header(wrapper).attributes('aria-checked')).toBe('true');
+        });
+
+        it('replaces the selection with the filtered rows only', async () => {
+            const wrapper = make({ selectable: true, selection: [products[1]], globalFilter: 'an' });
+            await nextTick();
+            await header(wrapper).trigger('click');
+            expect(selected(wrapper)).toEqual(['banana']);
+        });
+
+        it('has no indeterminate state', async () => {
+            const wrapper = make({ selectable: true });
+            await wrapper.findAll('tbody [data-slot=checkbox]')[0]!.trigger('click');
+            expect(header(wrapper).attributes('aria-checked')).toBe('false');
+        });
+
+        it('clears the whole selection when unchecked, rows outside the filter included', async () => {
+            const wrapper = make({ selectable: true });
+            await header(wrapper).trigger('click');
+            await wrapper.setProps({ globalFilter: 'an' });
+            expect(header(wrapper).attributes('aria-checked')).toBe('true');
+            await header(wrapper).trigger('click');
+            expect(selected(wrapper)).toEqual([]);
+        });
+
+        it('is disabled when the table has no rows', () => {
+            expect(header(make({ selectable: true, data: [] })).attributes('disabled')).toBeDefined();
+            expect(header(make({ selectable: true })).attributes('disabled')).toBeUndefined();
+        });
     });
 
     it('expands sub rows from the row toggle', async () => {

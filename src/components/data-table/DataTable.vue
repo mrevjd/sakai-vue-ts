@@ -74,12 +74,19 @@
         // Sticky offsets are summed from column sizes, so the checkbox column declares its real width
         // rather than inheriting TanStack's 150px default.
         size: 48,
-        header: ({ table }) =>
-            h(Checkbox, {
-                modelValue: table.getIsAllPageRowsSelected() ? true : table.getIsSomePageRowsSelected() ? 'indeterminate' : false,
-                'onUpdate:modelValue': (value: boolean | 'indeterminate') => table.toggleAllPageRowsSelected(value === true),
+        // PrimeVue's HeaderCheckbox: binary, checked only when every filtered row on every page is selected,
+        // disabled with no rows. Checking replaces the selection with those rows; unchecking clears it all.
+        header: ({ table }) => {
+            const rows = table.getPreGroupedRowModel().flatRows;
+            return h(Checkbox, {
+                modelValue: rows.length > 0 && rows.every((row) => rowSelection.value[row.id]),
+                disabled: rows.length === 0,
+                'onUpdate:modelValue': (value: boolean | 'indeterminate') => {
+                    rowSelection.value = value === true ? Object.fromEntries(rows.map((row) => [row.id, true])) : {};
+                },
                 'aria-label': 'Select all rows'
-            }),
+            });
+        },
         cell: ({ row }) =>
             h(Checkbox, {
                 modelValue: row.getIsSelected(),
