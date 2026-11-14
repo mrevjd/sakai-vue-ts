@@ -3,7 +3,7 @@
     import { IconAngleRight } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import MenuItemContent from './MenuItemContent.vue';
-    import { itemLabel, isDisabled, ICON_CLASS, isVisible, itemStyle, runCommand } from './model';
+    import { groupElementAttrs, itemLabel, isDisabled, ICON_CLASS, isVisible, itemStyle, runCommand } from './model';
     import type { ProcessedMenuItem, ProcessedMenuItemEvent } from './processed';
     import { actionProps, itemIconProps, itemLabelProps, submenuIconProps } from './slotProps';
 
@@ -75,10 +75,11 @@
                 >
                     <component :is="props.templates.item" :item="p.item" :hasSubmenu="isGroup(p)" :label="itemLabel(p.item)" :props="slotProps(p)" />
                 </div>
-                <button
+                <component
                     v-else-if="isGroup(p)"
                     :id="itemId(p)"
-                    type="button"
+                    :is="p.item.url ? 'a' : 'button'"
+                    v-bind="groupElementAttrs(p.item)"
                     role="menuitem"
                     tabindex="-1"
                     :aria-haspopup="p.item.to ? undefined : 'menu'"
@@ -87,7 +88,6 @@
                     :aria-setsize="setSize()"
                     :aria-posinset="posInSet(index)"
                     :aria-disabled="isDisabled(p.item) || undefined"
-                    :disabled="isDisabled(p.item)"
                     :data-active="isActive(p)"
                     :data-focused="isFocused(p)"
                     :class="cn(itemClass, 'justify-between')"
@@ -102,7 +102,7 @@
                     </MenuItemContent>
                     <component :is="props.templates.submenuicon" v-if="props.templates.submenuicon" :class="ICON_CLASS" :active="isActive(p)" />
                     <IconAngleRight v-else v-bind="submenuIconProps()" />
-                </button>
+                </component>
                 <MenuItemContent
                     v-else
                     :id="itemId(p)"

@@ -64,7 +64,11 @@ describe('PanelMenu expandedKeys', () => {
         await header(wrapper, 'Files').trigger('click');
         const emitted = () => wrapper.emitted<[Record<string, boolean>]>('update:expandedKeys')!.map(([keys]) => keys);
         expect(emitted()).toEqual([{}]);
-        expect(Object.keys(emitted()[0]!)).not.toContain('undefined');
+        // With a keyed header open, a click on its keyless tree item writes no key either.
+        await wrapper.setProps({ model: [{ key: 'files', label: 'Files', items: [{ label: 'Docs', items: [{ label: 'Doc' }] }] }], expandedKeys: { files: true } });
+        await treeItem(wrapper, 'Docs').trigger('click');
+        expect(emitted()[1]).toEqual({ files: true });
+        for (const keys of emitted()) expect(Object.keys(keys)).not.toContain('undefined');
     });
 });
 

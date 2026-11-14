@@ -323,3 +323,15 @@ describe('TieredMenu focus, listeners and nested lists (fix round 1)', () => {
         expect(wrapper.get('[data-slot=tiered-menu-submenu]').attributes('tabindex')).toBe('0');
     });
 });
+
+describe('TieredMenu fix round 1', () => {
+    it('draws a group with a url as an anchor with its href and target, which still opens its submenu', async () => {
+        const wrapper = setup([{ label: 'Docs', url: 'https://example.test/docs', target: '_blank', items: [{ label: 'Guide' }] }]);
+        const docs = item(wrapper, 'Docs');
+        expect(docs.element.tagName).toBe('A');
+        expect(docs.attributes('href')).toBe('https://example.test/docs');
+        expect(docs.attributes('target')).toBe('_blank');
+        await docs.trigger('click');
+        expect(openSubmenus(wrapper)).toHaveLength(1);
+    });
+});

@@ -96,6 +96,23 @@ describe('SplitButton', () => {
             expect(document.activeElement).toBe(dropdown().element);
         });
 
+        it('drops aria-expanded when the menu closes on Escape or on an outside click', async () => {
+            const { dropdown, menubar } = setup();
+            await dropdown().trigger('click');
+            await flush();
+            menubar()!.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true }));
+            await flush();
+            expect(menubar()).toBeNull();
+            expect(dropdown().attributes('aria-expanded')).toBe('false');
+            await dropdown().trigger('click');
+            await flush();
+            expect(dropdown().attributes('aria-expanded')).toBe('true');
+            document.body.click();
+            await flush();
+            expect(menubar()).toBeNull();
+            expect(dropdown().attributes('aria-expanded')).toBe('false');
+        });
+
         it('closes an open menu when the main button is clicked, still emitting click', async () => {
             const { wrapper, main, dropdown, menubar } = setup();
             await dropdown().trigger('click');

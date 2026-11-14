@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import { spyListeners } from '@/test/listeners';
+import { mockMatchMedia } from '@/test/media';
 import { tracked, unmountTracked } from '@/test/tracked';
 import { withoutTouch } from '@/test/touch';
 import AppContextMenu from './AppContextMenu.vue';
@@ -256,5 +257,99 @@ describe('AppContextMenu (PrimeVue ContextMenu)', () => {
                 listeners.restore();
             }
         });
+    });
+});
+
+describe('AppContextMenu fix round 1', () => {
+    it('draws a group with a url as an anchor with its href and target, which still opens its submenu', async () => {
+        const items: MenuModelItem[] = [{ label: 'Share', url: 'https://example.test/share', target: '_blank', items: [{ label: 'Mail' }] }];
+        const { open, item, submenus } = setup({ model: items });
+        await open();
+        const share = item('Share');
+        expect(share.tagName).toBe('A');
+        expect(share.getAttribute('href')).toBe('https://example.test/share');
+        expect(share.getAttribute('target')).toBe('_blank');
+        share.click();
+        await flush();
+        expect(submenus()).toEqual(['Share']);
+    });
+
+    it('moves focus onto a leaf with Alt+ArrowUp without closing, as PrimeVue (whose hide there needs a popup prop)', async () => {
+        const { open, press, active, list } = setup();
+        await open();
+        await press('ArrowUp', { altKey: true });
+        expect(list()).not.toBeNull();
+        await press('ArrowDown');
+        await press('ArrowUp', { altKey: true });
+        expect(list()).not.toBeNull();
+        expect(active()).toBe('Save');
+    });
+
+    it('leaves the menu as it is on Alt+ArrowUp and Tab with nothing focused', async () => {
+        const { open, press, list, submenus } = setup();
+        await open();
+        await press('ArrowUp', { altKey: true });
+        expect(list()).not.toBeNull();
+        expect(submenus()).toEqual([]);
+        await press('Tab');
+        expect(list()).toBeNull();
+    });
+
+    it('jumps to the item whose label starts with the typed characters', async () => {
+        vi.useFakeTimers();
+        try {
+            const { open, press, active } = setup();
+            await open();
+            await press('KeyD', { key: 'd' });
+            expect(active()).toBe('Delete');
+            vi.advanceTimersByTime(500);
+            await press('KeyS', { key: 's' });
+            expect(active()).toBe('Save');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('emits focus and blur', async () => {
+        const { wrapper, open, list } = setup();
+        await open();
+        expect(wrapper.emitted('focus')).toHaveLength(1);
+        list()!.blur();
+        await flush();
+        expect(wrapper.emitted('blur')).toHaveLength(1);
+    });
+
+    it('stays open on a resize on a touch device and on a click inside it', async () => {
+        const { open, list } = setup();
+        await open();
+        window.dispatchEvent(new Event('resize'));
+        await flush();
+        expect(list()).not.toBeNull();
+        list()!.click();
+        await flush();
+        expect(list()).not.toBeNull();
+    });
+
+    it('below the breakpoint opens nothing on hover, only on a click', async () => {
+        const media = mockMatchMedia(true);
+        try {
+            const { open, item, submenus } = setup();
+            await open();
+            item('Share').dispatchEvent(new MouseEvent('mouseenter'));
+            await flush();
+            expect(submenus()).toEqual([]);
+            item('Share').click();
+            await flush();
+            expect(submenus()).toEqual(['Share']);
+        } finally {
+            media.restore();
+        }
+    });
+
+    it('with global ignores a contextmenu event from any button but the right one', async () => {
+        const { list } = setup({ global: true });
+        document.body.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 0 }));
+        await flush();
+        expect(list()).toBeNull();
     });
 });

@@ -109,7 +109,9 @@
         emit('blur', event);
     }
 
-    function onItemChange(event: Pick<ProcessedMenuItemEvent, 'processedItem' | 'isFocus'>, type?: 'hover'): void {
+    // PrimeVue's onItemChange returns at once on an empty item (`isEmpty(processedItem)`).
+    function onItemChange(event: { processedItem?: ProcessedMenuItemEvent['processedItem'] | null; isFocus?: boolean }, type?: 'hover'): void {
+        if (!event.processedItem) return;
         const { index, key, level, parentKey } = event.processedItem;
         const path = activeItemPath.value.filter((p) => p.parentKey !== parentKey && p.parentKey !== key);
         if (isGroup(event.processedItem)) path.push(event.processedItem);
