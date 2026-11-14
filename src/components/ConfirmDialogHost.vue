@@ -16,7 +16,9 @@
     });
 
     defineSlots<{
-        container?: (props: { message: ConfirmOptions; closeCallback: () => void; acceptCallback: () => void; rejectCallback: () => void; initDragCallback: (event: MouseEvent) => void }) => unknown;
+        // The dialog passes all five; a targeted confirmation reaches the embedded popover, which passes PrimeVue
+        // ConfirmPopup's three (message, acceptCallback, rejectCallback).
+        container?: (props: { message: ConfirmOptions; acceptCallback: () => void; rejectCallback: () => void; closeCallback?: () => void; initDragCallback?: (event: MouseEvent) => void }) => unknown;
         message?: (props: { message: ConfirmOptions }) => unknown;
         icon?: () => unknown;
         accepticon?: () => unknown;
@@ -56,7 +58,7 @@
     <Dialog
         :visible="visible"
         role="alertdialog"
-        data-slot="confirm-dialog"
+        data-confirm-dialog
         :aria-describedby="$slots.container || $slots.message ? undefined : messageId"
         :modal="shown?.modal ?? true"
         :header="shown?.header ?? 'Confirm'"
@@ -90,5 +92,12 @@
             </Button>
         </template>
     </Dialog>
-    <ConfirmPopover :group="group" />
+    <!-- The host's slots reach the popover too, so one host customises both shapes of a confirmation. -->
+    <ConfirmPopover :group="group">
+        <template v-if="$slots.container" #container="slotProps"><slot name="container" v-bind="slotProps" /></template>
+        <template v-if="$slots.message" #message="slotProps"><slot name="message" v-bind="slotProps" /></template>
+        <template v-if="$slots.icon" #icon><slot name="icon" /></template>
+        <template v-if="$slots.accepticon" #accepticon><slot name="accepticon" /></template>
+        <template v-if="$slots.rejecticon" #rejecticon><slot name="rejecticon" /></template>
+    </ConfirmPopover>
 </template>

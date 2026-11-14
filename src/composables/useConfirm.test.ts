@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { acceptConfirm, closeConfirm, confirmState, hideConfirm, rejectConfirm, useConfirm } from './useConfirm';
+import { acceptConfirm, closeConfirm, confirmState, hideConfirm, rejectConfirm, useConfirm, type ConfirmOptions } from './useConfirm';
 
 beforeEach(() => {
     closeConfirm();
@@ -41,6 +41,16 @@ describe('useConfirm', () => {
         expect(accept).not.toHaveBeenCalled();
         expect(reject).not.toHaveBeenCalled();
         expect(confirmState.visible).toBe(false);
+    });
+
+    // Checked by `bun run type-check`: each @ts-expect-error fails the check if the line it covers stops being an error.
+    it('types the button props as shadcn Button props, so PrimeVue Button props are rejected', () => {
+        const shadcn: ConfirmOptions = { acceptProps: { label: 'Delete', variant: 'destructive', size: 'sm', class: 'w-full', disabled: false }, rejectProps: { variant: 'ghost' } };
+        // @ts-expect-error severity is a PrimeVue Button prop
+        const severity: ConfirmOptions = { acceptProps: { severity: 'danger' } };
+        // @ts-expect-error outlined is a PrimeVue Button prop
+        const outlined: ConfirmOptions = { rejectProps: { outlined: true } };
+        expect([shadcn, severity, outlined]).toHaveLength(3);
     });
 
     it('hide runs only onHide and closes, and close skips onHide', () => {

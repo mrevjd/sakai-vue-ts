@@ -125,6 +125,8 @@
         bottomright: 'bottom-3 right-3'
     };
 
+    // Bound before data-slot="dialog-content" in the template, which the drag code finds the dialog by, so an attribute
+    // passed in cannot rename it.
     const contentAttrs = computed(() => {
         const { class: _class, ...rest } = attrs;
         return {
@@ -287,12 +289,12 @@
         <DialogPortal :to="portalTo" :disabled="appendTo === 'self'">
             <DialogOverlay v-if="modal" @pointerdown="onMaskPointerDown" />
             <DialogContent
-                data-slot="dialog-content"
                 :data-dialog-id="dialogId"
                 :data-position="position"
                 :data-maximized="maximized || undefined"
                 :aria-modal="modal || undefined"
                 v-bind="contentAttrs"
+                data-slot="dialog-content"
                 :class="rootClass"
                 @open-auto-focus="onOpenAutoFocus"
                 @close-auto-focus="onCloseAutoFocus"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import { computed, onScopeDispose, shallowRef, watch } from 'vue';
+    import { computed, nextTick, onScopeDispose, ref, shallowRef, useId, watch } from 'vue';
     import { Button } from '@/components/ui/button';
     import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
     import { autofocusesAccept, confirmButton } from '@/components/confirmButton';
@@ -55,7 +55,9 @@
 
     function onDocumentClick(event: MouseEvent): void {
         const element = event.target as Node | null;
-        const target = shown.value?.target;
+        // The shared state, not `shown`: a click that opens another confirmation in the same task has already changed it,
+        // while `shown` waits for the watcher.
+        const target = confirmState.options?.target;
         if (!open.value || !element || contentElement?.contains(element) || target === element || target?.contains(element)) return;
         restoreFocus = false;
         hideConfirm();
@@ -79,10 +81,52 @@
         event.preventDefault();
     }
 
+    const popup = () => (contentElement?.matches('[data-slot=confirm-popover]') ? contentElement : (contentElement?.querySelector<HTMLElement>('[data-slot=confirm-popover]') ?? null));
+
+    // @primeuix/utils absolutePosition(container, target, false): left edges aligned, right edges aligned only when the
+    // popup would pass the viewport's right edge. Reka's own collision handling keeps it on screen from there.
+    const align = ref<'start' | 'end'>('start');
+
+    function alignToTarget(): void {
+        const element = popup();
+        const target = shown.value?.target;
+        if (!element || !target) return;
+        align.value = target.getBoundingClientRect().left + element.offsetWidth > (window.innerWidth || document.documentElement.clientWidth) ? 'end' : 'start';
+    }
+
+    // PrimeVue's root: role alertdialog and aria-modal. Reka's PopoverContentImpl writes role dialog and an
+    // aria-labelledby naming the trigger (there is none here) after every attribute handed down, so these are set on the
+    // element itself; Vue rewrites them only if Reka's values change, which they do not. The description is the message,
+    // which PrimeVue leaves unlinked.
+    const messageId = useId();
+
+    function applyAria(): void {
+        const element = popup();
+        if (!element) return;
+        element.setAttribute('role', 'alertdialog');
+        element.setAttribute('aria-modal', 'true');
+        element.removeAttribute('aria-labelledby');
+        if (document.getElementById(messageId)) element.setAttribute('aria-describedby', messageId);
+        else element.removeAttribute('aria-describedby');
+    }
+
+    watch(
+        () => shown.value,
+        async () => {
+            if (!contentElement) return;
+            await nextTick();
+            alignToTarget();
+            applyAria();
+        },
+        { flush: 'post' }
+    );
+
     // confirmpopup focus(): the [autofocus] button, without scrolling the page to it.
     function onOpenAutoFocus(event: Event): void {
         event.preventDefault();
         contentElement = event.target as HTMLElement;
+        alignToTarget();
+        applyAria();
         contentElement.querySelector<HTMLElement>('[autofocus]')?.focus({ preventScroll: true });
     }
 
@@ -115,7 +159,7 @@
     <Popover :open="open">
         <PopoverAnchor :reference="shown?.target" />
         <PopoverContent
-            align="center"
+            :align="align"
             side="bottom"
             class="flex w-72 flex-col gap-4"
             data-slot="confirm-popover"
@@ -132,7 +176,7 @@
                     <slot name="icon">
                         <component :is="shown.icon" v-if="shown?.icon" class="size-6 shrink-0" />
                     </slot>
-                    <span>{{ shown?.message }}</span>
+                    <span :id="messageId">{{ shown?.message }}</span>
                 </div>
                 <div class="flex justify-end gap-2">
                     <Button

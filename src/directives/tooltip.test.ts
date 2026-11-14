@@ -254,6 +254,69 @@ describe('vTooltip', () => {
             await vi.advanceTimersByTimeAsync(0);
             expect(tooltip()).toBeNull();
         });
+
+        it('removes an open tooltip when the binding updates', async () => {
+            const { host, binding } = setup('Before');
+            await hoverShown(host());
+            expect(tooltip()).not.toBeNull();
+            binding.value = 'After';
+            await nextTick();
+            expect(tooltip()).toBeNull();
+        });
+
+        it('fits the tooltip to its content unless fitContent is false', async () => {
+            const fitted = setup('Fitted');
+            await hoverShown(fitted.host());
+            expect(tooltip()!.style.width).toBe('fit-content');
+            unmountTracked();
+
+            const free = setup({ value: 'Free', fitContent: false });
+            await hoverShown(free.host());
+            expect(tooltip()!.style.width).toBe('');
+        });
+
+        it('places the arrow at the middle of the side facing the element, or under its centre above and below', async () => {
+            const right = setup('Right');
+            await hoverShown(right.host());
+            let arrow = tooltip()!.querySelector<HTMLElement>('[data-slot=tooltip-arrow]')!;
+            expect([arrow.style.top, arrow.style.left, arrow.style.right, arrow.style.bottom]).toEqual(['50%', '0px', '', '']);
+            unmountTracked();
+
+            const left = setup('Left', { left: true });
+            await hoverShown(left.host());
+            arrow = tooltip()!.querySelector<HTMLElement>('[data-slot=tooltip-arrow]')!;
+            expect([arrow.style.top, arrow.style.left, arrow.style.right, arrow.style.bottom]).toEqual(['50%', '', '0px', '']);
+            unmountTracked();
+
+            // Host centre at 250, tooltip left edge at 210: 40px in.
+            const top = setup('Top', { top: true });
+            await hoverShown(top.host());
+            arrow = tooltip()!.querySelector<HTMLElement>('[data-slot=tooltip-arrow]')!;
+            expect([arrow.style.top, arrow.style.left, arrow.style.right, arrow.style.bottom]).toEqual(['', '40px', '', '0px']);
+            unmountTracked();
+
+            const bottom = setup('Bottom', { bottom: true });
+            await hoverShown(bottom.host());
+            arrow = tooltip()!.querySelector<HTMLElement>('[data-slot=tooltip-arrow]')!;
+            expect([arrow.style.top, arrow.style.left, arrow.style.right, arrow.style.bottom]).toEqual(['0px', '40px', '', '']);
+        });
+
+        it('waits for hideDelay after a click and after Escape', async () => {
+            const { host } = setup({ value: 'Slow', hideDelay: 100 });
+            await hoverShown(host());
+            host().click();
+            await vi.advanceTimersByTimeAsync(99);
+            expect(tooltip()).not.toBeNull();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(tooltip()).toBeNull();
+
+            await hoverShown(host());
+            host().dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+            await vi.advanceTimersByTimeAsync(99);
+            expect(tooltip()).not.toBeNull();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(tooltip()).toBeNull();
+        });
     });
 
     describe('closing on page changes', () => {

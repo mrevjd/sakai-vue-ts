@@ -23,11 +23,11 @@ afterEach(() => {
 describe('ConfirmDialogHost as PrimeVue ConfirmDialog', () => {
     async function openDialog(options: Partial<ConfirmOptions> = {}, slots: Record<string, (props: Record<string, unknown>) => unknown> = {}, props: Record<string, unknown> = {}) {
         const callbacks = { accept: vi.fn(), reject: vi.fn(), onHide: vi.fn(), onShow: vi.fn() };
-        tracked(mount(ConfirmDialogHost, { props, slots: slots as never, attachTo: document.body }));
+        const wrapper = tracked(mount(ConfirmDialogHost, { props, slots: slots as never, attachTo: document.body }));
         requireConfirm({ header: 'Confirm', message: 'Proceed?', ...callbacks, ...options });
         await flush();
         const dialog = () => document.querySelector<HTMLElement>('[role=alertdialog]');
-        return { ...callbacks, dialog };
+        return { ...callbacks, dialog, wrapper };
     }
 
     it('hides on Escape running onHide, not reject', async () => {
@@ -102,6 +102,124 @@ describe('ConfirmDialogHost as PrimeVue ConfirmDialog', () => {
         await flush();
         expect(dialog()?.textContent).toContain('In the group');
     });
+
+    const escape = () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    const pageLocked = () => document.body.classList.contains('p-overflow-hidden') || document.body.style.overflow === 'hidden';
+
+    it('ignores Escape when the confirmation sets closeOnEscape false', async () => {
+        const { onHide } = await openDialog({ closeOnEscape: false });
+        escape();
+        await flush();
+        expect(confirmState.visible).toBe(true);
+        expect(onHide).not.toHaveBeenCalled();
+    });
+
+    it('places the dialog at the confirmation position', async () => {
+        const { dialog } = await openDialog({ position: 'top' });
+        expect(dialog()!.getAttribute('data-position')).toBe('top');
+    });
+
+    it('is non-modal when the confirmation sets modal false, and blocks scroll with blockScroll', async () => {
+        const { dialog } = await openDialog({ modal: false, blockScroll: true });
+        expect(document.querySelector('[data-slot=dialog-overlay]')).toBeNull();
+        expect(dialog()!.hasAttribute('aria-modal')).toBe(false);
+        expect(pageLocked()).toBe(true);
+    });
+
+    it('renders in place when the confirmation sets appendTo self', async () => {
+        const { dialog } = await openDialog({ appendTo: 'self' });
+        expect(dialog()!.closest('[data-v-app]')).not.toBeNull();
+    });
+
+    it('gives the container slot the confirmation, close, accept, reject and drag callbacks', async () => {
+        let payload: Record<string, unknown> = {};
+        const { accept, dialog } = await openDialog(
+            {},
+            {
+                container: (props) => {
+                    payload = props;
+                    return h('div', { 'data-testid': 'custom' }, 'Custom');
+                }
+            }
+        );
+        expect(dialog()!.querySelector('[data-testid=custom]')).not.toBeNull();
+        expect(Object.keys(payload).sort()).toEqual(['acceptCallback', 'closeCallback', 'initDragCallback', 'message', 'rejectCallback']);
+        (payload.acceptCallback as () => void)();
+        expect(accept).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders the icon, accepticon and rejecticon slots', async () => {
+        const { dialog } = await openDialog({}, { icon: () => h('svg', { 'data-testid': 'icon' }), accepticon: () => h('svg', { 'data-testid': 'accept-icon' }), rejecticon: () => h('svg', { 'data-testid': 'reject-icon' }) });
+        expect(dialog()!.querySelector('[data-testid=icon]')).not.toBeNull();
+        expect(dialog()!.querySelector('[data-testid=confirm-accept] [data-testid=accept-icon]')).not.toBeNull();
+        expect(dialog()!.querySelector('[data-testid=confirm-reject] [data-testid=reject-icon]')).not.toBeNull();
+    });
+
+    it('drags by its header by default', async () => {
+        const { dialog } = await openDialog();
+        const header = dialog()!.querySelector<HTMLElement>('[data-slot=dialog-header]')!;
+        header.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 10 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 50, clientY: 50 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 50, clientY: 50 }));
+        expect(dialog()!.style.position).toBe('fixed');
+        expect(dialog()!.style.left).not.toBe('');
+    });
+
+    it('passes draggable and breakpoints to the dialog', async () => {
+        const { dialog } = await openDialog({}, {}, { draggable: false, breakpoints: { '640px': '90vw' } });
+        const header = dialog()!.querySelector<HTMLElement>('[data-slot=dialog-header]')!;
+        header.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 10 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 50, clientY: 50 }));
+        expect(dialog()!.style.left).toBe('');
+        expect(document.head.querySelector('style[data-dialog-breakpoints]')?.textContent).toContain('width: 90vw !important');
+        document.head.querySelectorAll('style[data-dialog-breakpoints]').forEach((style) => style.remove());
+    });
+
+    it('runs accept and not onHide from the accept button', async () => {
+        const { accept, onHide, reject, dialog } = await openDialog();
+        dialog()!.querySelector<HTMLElement>('[data-testid=confirm-accept]')!.click();
+        await flush();
+        expect(accept).toHaveBeenCalledTimes(1);
+        expect(onHide).not.toHaveBeenCalled();
+        expect(reject).not.toHaveBeenCalled();
+    });
+
+    describe('slots reaching the popover', () => {
+        it('renders the host message slot and container payload in the popover for a targeted confirmation', async () => {
+            const target = document.createElement('button');
+            document.body.appendChild(target);
+            let payload: Record<string, unknown> = {};
+            tracked(
+                mount(ConfirmDialogHost, {
+                    slots: {
+                        message: ({ message }: { message: ConfirmOptions }) => h('b', { 'data-testid': 'custom-message' }, message.message)
+                    },
+                    attachTo: document.body
+                })
+            );
+            requireConfirm({ target, message: 'From the host' });
+            await flush();
+            expect(document.querySelector('[data-slot=confirm-popover] [data-testid=custom-message]')?.textContent).toBe('From the host');
+            unmountTracked();
+            closeConfirm();
+
+            tracked(
+                mount(ConfirmDialogHost, {
+                    slots: {
+                        container: (props: Record<string, unknown>) => {
+                            payload = props;
+                            return h('div', { 'data-testid': 'custom' });
+                        }
+                    },
+                    attachTo: document.body
+                })
+            );
+            requireConfirm({ target, message: 'Container' });
+            await flush();
+            expect(document.querySelector('[data-slot=confirm-popover] [data-testid=custom]')).not.toBeNull();
+            expect(Object.keys(payload).sort()).toEqual(['acceptCallback', 'message', 'rejectCallback']);
+        });
+    });
 });
 
 describe('ConfirmDialogHost', () => {
@@ -156,7 +274,8 @@ describe('ConfirmDialogHost', () => {
         const wrapper = mount(ConfirmDialogHost, { attachTo: document.body });
         requireConfirm({ target: anchor, message: 'Are you sure you want to proceed?', acceptLabel: 'Save', rejectLabel: 'Cancel', rejectVariant: 'ghost', accept });
         await settle();
-        expect(document.body.querySelector('[role=alertdialog]')).toBeNull();
+        // The popover is an alertdialog too (PrimeVue's ConfirmPopup role), so the dialog is looked for by its own attribute.
+        expect(document.body.querySelector('[data-confirm-dialog]')).toBeNull();
         const popover = document.body.querySelector<HTMLElement>('[data-slot=confirm-popover]')!;
         expect(popover.textContent).toContain('Are you sure you want to proceed?');
         expect(document.body.querySelector('[data-testid=confirm-reject]')?.textContent).toContain('Cancel');

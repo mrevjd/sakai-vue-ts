@@ -1,14 +1,15 @@
 import { shallowReactive, shallowReadonly, type Component } from 'vue';
-import type { ButtonVariants } from '@/components/ui/button';
+import type { ShadcnButtonProps } from '@/components/buttonProps';
 
-/** Props for a confirmation button, PrimeVue's acceptProps and rejectProps: label and icon, then any Button prop or attribute. */
-export type ConfirmButtonProps = {
+/**
+ * Props for a confirmation button, PrimeVue's acceptProps and rejectProps: a label and an icon component, then the
+ * shadcn Button's own props and native button attributes. PrimeVue Button props (severity, outlined, text, rounded,
+ * raised) are not accepted and fail type-check; use variant and size instead.
+ */
+export type ConfirmButtonProps = ShadcnButtonProps & {
     label?: string;
     icon?: Component;
-    variant?: ButtonVariants['variant'];
-    size?: ButtonVariants['size'];
-    class?: string;
-} & Record<string, unknown>;
+};
 
 /** primevue/confirmationoptions, with icons as components rather than icon class names. */
 export interface ConfirmOptions {

@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { closeConfirm, confirmState, requireConfirm, type ConfirmOptions } from '@/composables/useConfirm';
+import { PopoverContent } from '@/components/ui/popover';
 import { tracked, unmountTracked } from '@/test/tracked';
 import ConfirmPopover from './ConfirmPopover.vue';
 
@@ -49,11 +50,11 @@ async function openOn(options: Partial<ConfirmOptions> = {}, slots: Record<strin
     const all: ConfirmOptions = { target, message: 'Are you sure you want to proceed?', acceptLabel: 'Save', rejectLabel: 'Cancel', ...callbacks, ...options };
     // The original's button asks again on every click, so a click on it while the popup is open re-requires.
     target.addEventListener('click', () => requireConfirm({ ...all }));
-    tracked(mount(ConfirmPopover, { props, slots: slots as never, attachTo: document.body }));
+    const wrapper = tracked(mount(ConfirmPopover, { props, slots: slots as never, attachTo: document.body }));
     target.focus();
     requireConfirm(all);
     await flush();
-    return { target, outside, ...callbacks };
+    return { target, outside, wrapper, ...callbacks };
 }
 
 describe('ConfirmPopover', () => {
@@ -159,7 +160,7 @@ describe('ConfirmPopover', () => {
             await openOn({
                 acceptLabel: undefined,
                 rejectLabel: undefined,
-                acceptProps: { label: 'Go', 'data-extra': 'yes' },
+                acceptProps: { label: 'Go', title: 'Go now' },
                 rejectProps: { label: 'Stop', variant: 'ghost' },
                 acceptIcon: AcceptIcon,
                 rejectIcon: RejectIcon,
@@ -167,7 +168,7 @@ describe('ConfirmPopover', () => {
                 rejectClass: 'reject-class'
             });
             expect(acceptButton()!.textContent).toContain('Go');
-            expect(acceptButton()!.getAttribute('data-extra')).toBe('yes');
+            expect(acceptButton()!.getAttribute('title')).toBe('Go now');
             expect(acceptButton()!.classList.contains('accept-class')).toBe(true);
             expect(acceptButton()!.querySelector('[data-testid=accept-icon]')).not.toBeNull();
             expect(rejectButton()!.textContent).toContain('Stop');
@@ -187,6 +188,72 @@ describe('ConfirmPopover', () => {
             requireConfirm({ target, message: 'Grouped', group: 'other' });
             await flush();
             expect(popover()?.textContent).toContain('Grouped');
+        });
+
+        it('gives the container slot the confirmation and the accept and reject callbacks', async () => {
+            let payload: Record<string, unknown> = {};
+            const { accept } = await openOn(
+                {},
+                {
+                    container: (props) => {
+                        payload = props;
+                        return h('div', { 'data-testid': 'custom' }, 'Custom');
+                    }
+                }
+            );
+            expect(popover()!.querySelector('[data-testid=custom]')).not.toBeNull();
+            expect(Object.keys(payload).sort()).toEqual(['acceptCallback', 'message', 'rejectCallback']);
+            expect((payload.message as ConfirmOptions).message).toBe('Are you sure you want to proceed?');
+            (payload.acceptCallback as () => void)();
+            expect(accept).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('fix round 1', () => {
+        it('opens left-aligned under the target', async () => {
+            // The alignment asked of Reka's Popper: jsdom has no viewport size, so the placement Reka settles on is not meaningful.
+            const { wrapper } = await openOn();
+            expect(wrapper.findComponent(PopoverContent).props('align')).toBe('start');
+        });
+
+        it('right-aligns to the target when a left-aligned popup would pass the viewport edge', async () => {
+            const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+                return this.getAttribute('data-slot') === 'confirm-popover' ? 288 : 0;
+            });
+            const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+                const left = this.textContent === 'Confirm' && this.tagName === 'BUTTON' ? 900 : 0;
+                return { left, top: 100, width: 80, height: 30, right: left + 80, bottom: 130, x: left, y: 100, toJSON: () => ({}) } as DOMRect;
+            });
+            try {
+                const { wrapper } = await openOn();
+                await flush();
+                expect(wrapper.findComponent(PopoverContent).props('align')).toBe('end');
+            } finally {
+                width.mockRestore();
+                rect.mockRestore();
+            }
+        });
+
+        it('is an alertdialog marked aria-modal, described by its message and not labelled by a missing trigger', async () => {
+            await openOn();
+            const element = popover()!;
+            expect(element.getAttribute('role')).toBe('alertdialog');
+            expect(element.getAttribute('aria-modal')).toBe('true');
+            const labelledBy = element.getAttribute('aria-labelledby');
+            expect(labelledBy === null || document.getElementById(labelledBy) !== null).toBe(true);
+            expect(document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Are you sure you want to proceed?');
+        });
+
+        it('stays open when a click elsewhere opens a new confirmation in the same task', async () => {
+            await openOn();
+            const other = document.createElement('button');
+            other.textContent = 'Other';
+            document.body.appendChild(other);
+            other.addEventListener('click', () => requireConfirm({ target: other, message: 'Second question' }));
+            other.click();
+            await flush();
+            expect(confirmState.visible).toBe(true);
+            expect(popover()?.textContent).toContain('Second question');
         });
     });
 });
