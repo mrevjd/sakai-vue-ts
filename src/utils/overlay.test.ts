@@ -91,20 +91,25 @@ describe('blockBodyScroll', () => {
         document.body.removeAttribute('style');
     });
 
-    it('hides the page overflow until the last of several blocks is released, then restores the earlier value', () => {
+    // A class, as PrimeVue's p-overflow-hidden, never the inline styles Reka's own lock saves and restores.
+    it('keeps the blocking class until the last of several blocks is released, leaving inline styles alone', () => {
+        const locked = () => document.body.classList.contains('p-overflow-hidden');
         document.body.style.overflow = 'scroll';
         blockBodyScroll();
         blockBodyScroll();
-        expect(document.body.style.overflow).toBe('hidden');
+        expect(locked()).toBe(true);
+        expect(document.body.style.getPropertyValue('--p-scrollbar-width')).not.toBe('');
         unblockBodyScroll();
-        expect(document.body.style.overflow).toBe('hidden');
+        expect(locked()).toBe(true);
         unblockBodyScroll();
+        expect(locked()).toBe(false);
+        expect(document.body.style.getPropertyValue('--p-scrollbar-width')).toBe('');
         expect(document.body.style.overflow).toBe('scroll');
         // An unblock with nothing blocked changes nothing and does not unbalance the count.
         unblockBodyScroll();
         blockBodyScroll();
-        expect(document.body.style.overflow).toBe('hidden');
+        expect(locked()).toBe(true);
         unblockBodyScroll();
-        expect(document.body.style.overflow).toBe('scroll');
+        expect(locked()).toBe(false);
     });
 });

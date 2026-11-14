@@ -2,11 +2,12 @@
     import { computed, onBeforeUnmount, onMounted, ref, useAttrs, useId, watch, type Component, type HTMLAttributes, type StyleValue } from 'vue';
     import { DialogContent, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
     import { Button } from '@/components/ui/button';
+    import type { ShadcnButtonProps } from '@/components/buttonProps';
     import { DialogOverlay } from '@/components/ui/dialog';
     import { IconTimes, IconWindowMaximize, IconWindowMinimize } from '@/components/icons';
     import { useDialogDrag } from '@/composables/useDialogDrag';
     import { cn } from '@/lib/utils';
-    import { blockBodyScroll, unblockBodyScroll } from '@/utils/overlay';
+    import { blockBodyScroll, tabbableEdges, unblockBodyScroll } from '@/utils/overlay';
 
     // PrimeVue 4.5.5's Dialog (dialog/Dialog.vue, BaseDialog.vue) on Reka's Dialog primitives, which keep focus
     // inside a modal dialog, hide the page from assistive technology and give focus back on close. On top of them:
@@ -43,8 +44,8 @@
             closeIcon?: Component;
             maximizeIcon?: Component;
             minimizeIcon?: Component;
-            closeButtonProps?: Record<string, unknown>;
-            maximizeButtonProps?: Record<string, unknown>;
+            closeButtonProps?: ShadcnButtonProps;
+            maximizeButtonProps?: ShadcnButtonProps;
         }>(),
         {
             header: undefined,
@@ -176,6 +177,7 @@
             } else if (wasVisible) {
                 emit('hide');
                 drag.end();
+                removeMaskRelease();
             }
             updateScrollBlock();
         },
@@ -200,10 +202,26 @@
         target.focus({ focusVisible: true } as FocusOptions);
     }
 
-    // closeAutoFocus fires once the content has unmounted, after its exit animation: PrimeVue's after-leave.
+    // closeAutoFocus fires once the content has unmounted, after its exit animation: PrimeVue's after-leave. It also fires
+    // when the whole component unmounts while open, where PrimeVue emits neither hide nor after-hide.
+    let unmounting = false;
+
     function onCloseAutoFocus(): void {
         drag.unbind();
-        emit('after-hide');
+        if (!unmounting) emit('after-hide');
+    }
+
+    // PrimeVue's focus trap is off for a non-modal dialog, but Reka gives every dialog's FocusScope `loop`
+    // (DialogContentImpl.js), which wraps Tab at the first and last tabbable element. At those edges the Tab keydown is
+    // stopped on its way down, before FocusScope's own handler on the same element can see it, so the browser moves
+    // focus out as it would from any element. Only that one keydown at the edge is held back from the focused element.
+    function onKeydownCapture(event: KeyboardEvent): void {
+        if (props.modal || event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+        const container = event.currentTarget as HTMLElement;
+        const [first, last] = tabbableEdges(container);
+        const edge = event.shiftKey ? first : last;
+        const active = document.activeElement;
+        if (active === container || (edge && active === edge)) event.stopPropagation();
     }
 
     function onEscapeKeyDown(event: KeyboardEvent): void {
@@ -218,21 +236,28 @@
     // Reka's overlay cancels its own pointerdown, which suppresses the compatibility mousedown and mouseup PrimeVue
     // listens for, so the same press and release is followed with pointer events. The release closes wherever it lands:
     // PrimeVue's mask is the dialog's parent, so a release over the dialog still reaches its mask handler.
-    let maskRelease: (() => void) | null = null;
+    // A cancelled press (the browser took the pointer for a scroll or gesture) and a close before the release both forget
+    // the press, so a later release inside the dialog cannot close it.
+    let maskPressed = false;
+
+    function onMaskRelease(): void {
+        const pressed = maskPressed;
+        removeMaskRelease();
+        if (pressed && props.dismissableMask && props.modal) close();
+    }
 
     function onMaskPointerDown(event: PointerEvent): void {
         if (event.target !== event.currentTarget) return;
         removeMaskRelease();
-        maskRelease = () => {
-            maskRelease = null;
-            if (props.dismissableMask && props.modal) close();
-        };
-        document.addEventListener('pointerup', maskRelease, { once: true });
+        maskPressed = true;
+        document.addEventListener('pointerup', onMaskRelease);
+        document.addEventListener('pointercancel', removeMaskRelease);
     }
 
     function removeMaskRelease(): void {
-        if (maskRelease) document.removeEventListener('pointerup', maskRelease);
-        maskRelease = null;
+        maskPressed = false;
+        document.removeEventListener('pointerup', onMaskRelease);
+        document.removeEventListener('pointercancel', removeMaskRelease);
     }
 
     let breakpointStyle: HTMLStyleElement | null = null;
@@ -248,6 +273,7 @@
     });
 
     onBeforeUnmount(() => {
+        unmounting = true;
         removeMaskRelease();
         breakpointStyle?.remove();
         breakpointStyle = null;
@@ -270,6 +296,7 @@
                 :class="rootClass"
                 @open-auto-focus="onOpenAutoFocus"
                 @close-auto-focus="onCloseAutoFocus"
+                @keydown.capture="onKeydownCapture"
                 @escape-key-down="onEscapeKeyDown"
                 @pointer-down-outside="preventDismiss"
                 @focus-outside="preventDismiss"
@@ -282,14 +309,14 @@
                         </slot>
                         <div data-slot="dialog-header-actions" class="ml-auto flex items-center gap-2">
                             <slot v-if="maximizable" name="maximizebutton" :maximized="maximized" :maximize-callback="maximize">
-                                <Button v-bind="maximizeButtonProps" data-slot="dialog-maximize" :aria-label="maximized ? 'Restore' : 'Maximize'" @click="maximize">
+                                <Button data-slot="dialog-maximize" :aria-label="maximized ? 'Restore' : 'Maximize'" v-bind="maximizeButtonProps" @click="maximize">
                                     <slot name="maximizeicon" :maximized="maximized">
                                         <component :is="maximized ? (minimizeIcon ?? IconWindowMinimize) : (maximizeIcon ?? IconWindowMaximize)" />
                                     </slot>
                                 </Button>
                             </slot>
                             <slot v-if="closable" name="closebutton" :close-callback="close">
-                                <Button v-bind="closeButtonProps" data-slot="dialog-close" aria-label="Close" @click="close">
+                                <Button data-slot="dialog-close" aria-label="Close" v-bind="closeButtonProps" @click="close">
                                     <slot name="closeicon"><component :is="closeIcon ?? IconTimes" /></slot>
                                 </Button>
                             </slot>

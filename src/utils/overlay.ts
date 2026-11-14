@@ -107,21 +107,23 @@ export const ZIndex = createZIndex();
 // PrimeVue's default `$primevue.config.zIndex.menu`.
 export const MENU_Z_INDEX = 1000;
 
-// primevue/utils blockBodyScroll and unblockBodyScroll: the page stops scrolling and the body is padded by the
-// scrollbar's width so the content does not shift. PrimeVue keeps no count, so closing one of two blocking
-// overlays unblocked the page under the other; this counts them.
+// primevue/utils blockBodyScroll and unblockBodyScroll: the body gets the p-overflow-hidden class (overflow hidden and
+// a right padding of --p-scrollbar-width, both important, in assets/layout/_utils.scss) so the page stops scrolling
+// without shifting. PrimeVue keeps no count, so closing one of two blocking overlays unblocked the page under the
+// other; this counts them.
+//
+// Reka's modal lock cannot be shared: its useBodyScrollLock also sets pointer-events none on the body
+// (reka-ui shared/useBodyScrollLock.js), which would make a non-modal dialog and the page behind it unclickable. So the
+// two locks stay separate and are kept from undoing each other: Reka saves and restores the body's inline overflow,
+// which this never writes, and the important class holds while Reka's lock comes and goes.
 let scrollBlocks = 0;
-let savedBodyStyle: { overflow: string; paddingRight: string } | null = null;
 
 export function blockBodyScroll(): void {
     scrollBlocks += 1;
     if (scrollBlocks > 1) return;
     const body = document.body;
-    savedBodyStyle = { overflow: body.style.overflow, paddingRight: body.style.paddingRight };
-    const scrollbarWidth = window.innerWidth - document.documentElement.offsetWidth;
-    body.style.setProperty('--p-scrollbar-width', `${scrollbarWidth}px`);
-    body.style.overflow = 'hidden';
-    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+    body.style.setProperty('--p-scrollbar-width', `${window.innerWidth - document.documentElement.offsetWidth}px`);
+    body.classList.add('p-overflow-hidden');
 }
 
 export function unblockBodyScroll(): void {
@@ -130,7 +132,30 @@ export function unblockBodyScroll(): void {
     if (scrollBlocks > 0) return;
     const body = document.body;
     body.style.removeProperty('--p-scrollbar-width');
-    body.style.overflow = savedBodyStyle?.overflow ?? '';
-    body.style.paddingRight = savedBodyStyle?.paddingRight ?? '';
-    savedBodyStyle = null;
+    body.classList.remove('p-overflow-hidden');
+}
+
+function isHiddenWithin(element: Element, container: Element): boolean {
+    if (getComputedStyle(element).visibility === 'hidden') return true;
+    for (let node: Element | null = element; node && node !== container; node = node.parentElement) {
+        if (getComputedStyle(node).display === 'none') return true;
+    }
+    return false;
+}
+
+// The first and last tabbable elements of a container, by the rules of Reka's FocusScope (FocusScope/utils.js
+// getTabbableEdges), so a check against them agrees with the edges FocusScope wraps at.
+export function tabbableEdges(container: HTMLElement): [HTMLElement | undefined, HTMLElement | undefined] {
+    const candidates: HTMLElement[] = [];
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_ELEMENT, {
+        acceptNode: (node) => {
+            const element = node as HTMLElement & { disabled?: boolean };
+            const hiddenInput = element instanceof HTMLInputElement && element.type === 'hidden';
+            if (element.disabled || element.hidden || hiddenInput) return NodeFilter.FILTER_SKIP;
+            return element.tabIndex >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        }
+    });
+    while (walker.nextNode()) candidates.push(walker.currentNode as HTMLElement);
+    const visible = candidates.filter((element) => !isHiddenWithin(element, container));
+    return [visible[0], visible[visible.length - 1]];
 }

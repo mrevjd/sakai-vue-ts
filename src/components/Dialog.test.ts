@@ -44,6 +44,9 @@ function setup(props: Record<string, unknown> = {}, slots: Slots = {}) {
     return { wrapper, visible, open, opener, content, overlay, header, closeButton, maximizeButton, dialog };
 }
 
+// The page is locked by Reka's inline overflow under a modal dialog, or by the class a non-modal blocking one adds.
+const pageLocked = () => document.body.classList.contains('p-overflow-hidden') || document.body.style.overflow === 'hidden';
+
 const pointer = (type: string, init: PointerEventInit = {}) => new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', ...init });
 const mouse = (type: string, init: MouseEventInit = {}) => new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...init });
 const footerSave = { footer: () => h('button', { type: 'button' }, 'Save') };
@@ -189,6 +192,41 @@ describe('Dialog', () => {
             } finally {
                 listeners.restore();
             }
+        });
+
+        it('drops the bottom and right anchors of a positioned dialog once it is dragged', async () => {
+            const { header, content } = await openLaidOut({ position: 'bottomright' });
+            header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
+            document.dispatchEvent(mouse('mousemove', { clientX: 510, clientY: 310 }));
+            expect(content()!.style.left).toBe('410px');
+            expect(content()!.style.top).toBe('260px');
+            expect(content()!.style.bottom).toBe('auto');
+            expect(content()!.style.right).toBe('auto');
+        });
+
+        it('removes its drag listeners and the page text lock when unmounted in the middle of a drag', async () => {
+            const listeners = spyListeners();
+            try {
+                const { header, wrapper } = await openLaidOut();
+                header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
+                wrapper.unmount();
+                await flush();
+                expect(listeners.added(['mousemove', 'mouseup'], [document]).length).toBeGreaterThan(0);
+                expect(listeners.leaked(['mousemove', 'mouseup'], [document])).toEqual([]);
+                expect(document.body.hasAttribute('data-p-unselectable-text')).toBe(false);
+                expect(document.body.style.userSelect).toBe('');
+            } finally {
+                listeners.restore();
+            }
+        });
+
+        it('ends a drag with dragend, with no event, when the dialog closes in the middle of it', async () => {
+            const { header, visible, dialog } = await openLaidOut();
+            header()!.dispatchEvent(mouse('mousedown', { clientX: 500, clientY: 300 }));
+            visible.value = false;
+            await flush();
+            expect(dialog().emitted('dragend')).toEqual([[undefined]]);
+            expect(document.body.style.userSelect).toBe('');
         });
     });
 
@@ -386,10 +424,144 @@ describe('Dialog', () => {
         it('blocks page scroll for a non-modal dialog with blockScroll, and restores it on close', async () => {
             const { open, visible } = setup({ modal: false, blockScroll: true });
             await open();
-            expect(document.body.style.overflow).toBe('hidden');
+            expect(pageLocked()).toBe(true);
             visible.value = false;
             await flush();
-            expect(document.body.style.overflow).toBe('');
+            expect(pageLocked()).toBe(false);
+        });
+
+        it('releases its scroll block when unmounted while open', async () => {
+            const { open, wrapper } = setup({ modal: false, blockScroll: true });
+            await open();
+            expect(pageLocked()).toBe(true);
+            wrapper.unmount();
+            await flush();
+            expect(pageLocked()).toBe(false);
+        });
+
+        it('blocks page scroll while a non-modal maximizable dialog is maximized', async () => {
+            const { open, maximizeButton } = setup({ modal: false, maximizable: true });
+            await open();
+            expect(pageLocked()).toBe(false);
+            maximizeButton()!.click();
+            await flush();
+            expect(pageLocked()).toBe(true);
+            maximizeButton()!.click();
+            await flush();
+            expect(pageLocked()).toBe(false);
+        });
+
+        // Reka locks the page under a modal dialog with inline styles; the non-modal block must neither free the page under
+        // an open modal nor leave it locked once both have closed, whichever closes first.
+        it('keeps the page locked until both a modal and a non-modal blocking dialog have closed, in either order', async () => {
+            const modal = setup({ modal: true });
+            const blocking = setup({ modal: false, blockScroll: true });
+            await modal.open();
+            await blocking.open();
+            modal.visible.value = false;
+            await flush();
+            expect(pageLocked()).toBe(true);
+            blocking.visible.value = false;
+            await flush();
+            expect(pageLocked()).toBe(false);
+
+            await blocking.open();
+            await modal.open();
+            blocking.visible.value = false;
+            await flush();
+            expect(pageLocked()).toBe(true);
+            modal.visible.value = false;
+            await flush();
+            expect(pageLocked()).toBe(false);
+        });
+    });
+
+    describe('fix round 1', () => {
+        it('forgets a mask press that the browser cancelled, so a later press inside does not close', async () => {
+            const { open, overlay, content, visible } = setup({ dismissableMask: true });
+            await open();
+            overlay()!.dispatchEvent(pointer('pointerdown'));
+            document.dispatchEvent(pointer('pointercancel'));
+            content()!.dispatchEvent(pointer('pointerdown'));
+            content()!.dispatchEvent(pointer('pointerup'));
+            await flush();
+            expect(visible.value).toBe(true);
+        });
+
+        it('forgets a mask press when the dialog closes before the release', async () => {
+            const { open, overlay, content, visible } = setup({ dismissableMask: true });
+            await open();
+            overlay()!.dispatchEvent(pointer('pointerdown'));
+            visible.value = false;
+            await flush();
+            await open();
+            content()!.dispatchEvent(pointer('pointerup'));
+            await flush();
+            expect(visible.value).toBe(true);
+        });
+
+        it('lets Tab leave a non-modal dialog at its last element instead of wrapping', async () => {
+            const { open, content } = setup({ modal: false }, footerSave);
+            await open();
+            const save = content()!.querySelector<HTMLElement>('[data-slot=dialog-footer] button')!;
+            save.focus();
+            const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
+            save.dispatchEvent(tab);
+            expect(tab.defaultPrevented).toBe(false);
+            expect(document.activeElement).toBe(save);
+            const backTab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+            const close = content()!.querySelector<HTMLElement>('[data-slot=dialog-close]')!;
+            close.focus();
+            close.dispatchEvent(backTab);
+            expect(backTab.defaultPrevented).toBe(false);
+            expect(document.activeElement).toBe(close);
+        });
+
+        it('still wraps Tab inside a modal dialog', async () => {
+            const { open, content, closeButton } = setup({ modal: true }, footerSave);
+            await open();
+            const save = content()!.querySelector<HTMLElement>('[data-slot=dialog-footer] button')!;
+            save.focus();
+            const tab = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true });
+            save.dispatchEvent(tab);
+            expect(tab.defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(closeButton());
+        });
+
+        it('emits show, then hide, then after-hide', async () => {
+            const events: string[] = [];
+            const { open, visible } = setup({ onShow: () => events.push('show'), onHide: () => events.push('hide'), onAfterHide: () => events.push('after-hide') });
+            await open();
+            visible.value = false;
+            await flush();
+            expect(events).toEqual(['show', 'hide', 'after-hide']);
+        });
+
+        it('emits neither hide nor after-hide when unmounted while open', async () => {
+            const events: string[] = [];
+            const { open, wrapper } = setup({ onHide: () => events.push('hide'), onAfterHide: () => events.push('after-hide') });
+            await open();
+            wrapper.unmount();
+            await flush();
+            expect(events).toEqual([]);
+        });
+
+        it('closes only the top one of two open modal dialogs on Escape', async () => {
+            const below = setup({ header: 'Below' });
+            const above = setup({ header: 'Above' });
+            await below.open();
+            await above.open();
+            document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+            await flush();
+            expect(above.visible.value).toBe(false);
+            expect(below.visible.value).toBe(true);
+        });
+
+        it('lets closeButtonProps and maximizeButtonProps override the default label', async () => {
+            const { open, header } = setup({ maximizable: true, closeButtonProps: { 'aria-label': 'Dismiss' }, maximizeButtonProps: { 'aria-label': 'Grow' } });
+            await open();
+            expect(header()!.querySelector('[data-slot=dialog-close]')?.getAttribute('aria-label')).toBe('Dismiss');
+            expect(header()!.querySelector('[data-slot=dialog-maximize]')?.getAttribute('aria-label')).toBe('Grow');
         });
     });
 });

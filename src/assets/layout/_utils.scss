@@ -1,4 +1,11 @@
 /* Utils */
+
+/* blockBodyScroll in src/utils/overlay.ts, PrimeVue's p-overflow-hidden. Important so it holds over the inline overflow
+   Reka's modal scroll lock writes and restores. */
+.p-overflow-hidden {
+    overflow: hidden !important;
+    padding-right: var(--p-scrollbar-width) !important;
+}
 .clearfix:after {
     content: ' ';
     display: block;

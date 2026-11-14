@@ -42,13 +42,16 @@ export function useDialogDrag(options: DragOptions) {
         options.onDragStart(event);
     }
 
-    // The dialog is centred with a translate. The first move pins it at its drawn place without one, so an axis that
-    // cannot move stays put, as PrimeVue's flex-centred dialog does when only its other axis gets a position.
+    // The dialog is centred with a translate, or anchored by bottom and right for some positions. The first move pins it
+    // at its drawn place by left and top alone, so an axis that cannot move stays put (as PrimeVue's flex-placed dialog
+    // does when only its other axis gets a position) and a bottom anchor does not stretch it between top and bottom.
     function pin(element: HTMLElement, marginLeft: number, marginTop: number): void {
         if (element.style.position === 'fixed') return;
         const rect = element.getBoundingClientRect();
         element.style.translate = 'none';
         element.style.position = 'fixed';
+        element.style.right = 'auto';
+        element.style.bottom = 'auto';
         element.style.left = `${rect.left - marginLeft}px`;
         element.style.top = `${rect.top - marginTop}px`;
     }
