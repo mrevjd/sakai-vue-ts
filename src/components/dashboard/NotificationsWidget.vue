@@ -1,26 +1,28 @@
 <script setup lang="ts">
+    import { ref } from 'vue';
     import { Button } from '@/components/ui/button';
-    import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+    import MenuList from '@/components/menu/MenuList.vue';
+    import type { MenuModelItem } from '@/components/menu/model';
     import { IconArrowUp, IconDollar, IconDownload, IconEllipsisV, IconHeart, IconPlus, IconQuestion, IconTrash } from '@/components/icons';
 
-    const items = [
+    const items: MenuModelItem[] = [
         { label: 'Add New', icon: IconPlus },
         { label: 'Remove', icon: IconTrash }
     ];
+
+    // main's popup Menu, opened from its ref with toggle(event): left-aligned under the button, non-modal, and closed
+    // by an outside click, a scroll of a scrollable ancestor of the button or a resize.
+    const menu = ref<InstanceType<typeof MenuList> | null>(null);
 </script>
 
 <template>
     <div class="card">
         <div class="flex items-center justify-between mb-6">
             <div class="font-semibold text-xl">Notifications</div>
-            <DropdownMenu>
-                <DropdownMenuTrigger as-child>
-                    <Button variant="ghost" size="icon-sm" class="rounded-full" aria-label="Widget actions"><IconEllipsisV class="size-4" /></Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" class="min-w-40">
-                    <DropdownMenuItem v-for="item in items" :key="item.label"><component :is="item.icon" class="size-4" />{{ item.label }}</DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
+            <div>
+                <Button variant="ghost" size="icon-sm" class="rounded-full" aria-label="Widget actions" @click="menu?.toggle($event)"><IconEllipsisV class="size-4" /></Button>
+                <MenuList ref="menu" popup :model="items" class="min-w-40" />
+            </div>
         </div>
 
         <span class="block text-muted-foreground font-medium mb-4">TODAY</span>

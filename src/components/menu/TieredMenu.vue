@@ -68,12 +68,16 @@
 
     const focusMenubar = () => focusElement(menubar());
 
-    function show(event: Event, isFocus?: boolean): void {
+    // What opens a popup: an event, or (as SplitButton passes) a plain object naming the anchor to position under and
+    // the related target to give focus back to.
+    type Anchor = Event | { currentTarget: EventTarget | null; relatedTarget?: EventTarget | null };
+
+    function show(event: Anchor, isFocus?: boolean): void {
         if (props.popup) {
             emit('before-show');
             visible.value = true;
             target.value = event.currentTarget as HTMLElement | null;
-            relatedTarget = ((event as FocusEvent).relatedTarget as HTMLElement | null) || null;
+            relatedTarget = ((event as { relatedTarget?: EventTarget | null }).relatedTarget as HTMLElement | null) || null;
         }
         if (isFocus) focusMenubar();
     }
@@ -91,12 +95,13 @@
         target.value = null;
     }
 
-    function toggle(event: Event): void {
-        if (visible.value) hide(event, true);
+    function toggle(event: Anchor): void {
+        if (visible.value) hide(event instanceof Event ? event : undefined, true);
         else show(event);
     }
 
-    defineExpose({ toggle, show, hide });
+    // `visible` is read by SplitButton for its aria-expanded, as PrimeVue's watches `$refs.menu.visible`.
+    defineExpose({ toggle, show, hide, visible });
 
     function onFocus(event: FocusEvent): void {
         focused.value = true;
@@ -209,8 +214,9 @@
             focusedItemInfo.value = { index: Number(parentKey.split('_')[0]), level: 0, parentKey: '' };
             // A ruled departure from PrimeVue: its Escape focuses `this.target` only after hide() has cleared it, so
             // the focus drops to the body. The anchor is kept from before the hide, so Escape returns focus to the
-            // trigger, as PrimeVue's Menu does and its own code evidently intends.
-            if (props.popup) focusElement(anchor);
+            // trigger, as PrimeVue's Menu does and its own code evidently intends; a related target comes first,
+            // as in hide(event, true), so a SplitButton gets it back on its dropdown button, not its wrapper.
+            if (props.popup) focusElement(relatedTarget || anchor);
         }
         event.preventDefault();
     }

@@ -111,6 +111,40 @@ describe('TieredMenu popup', () => {
         expect(menubar()).toBeNull();
     });
 
+    // SplitButton opens it with `toggle({ currentTarget: splitButton, relatedTarget: dropdownButton })`: positioned
+    // under the anchor, and focus goes back to the related target, the anchor itself being no focusable control.
+    it('takes an anchor and a related target, returning focus to the related target on toggle and on Escape', async () => {
+        const anchor = document.createElement('div');
+        const button = document.createElement('button');
+        anchor.appendChild(button);
+        document.body.appendChild(anchor);
+        Object.defineProperty(anchor, 'offsetWidth', { configurable: true, value: 260 });
+        const wrapper = tracked(mount(TieredMenu, { props: { model: model(), popup: true }, attachTo: document.body }));
+        const menu = wrapper.vm as unknown as { toggle: (event: { currentTarget: Element; relatedTarget: Element }) => void; visible: boolean };
+        const container = () => document.querySelector<HTMLElement>('[data-slot=tiered-menu]');
+        const flush = async () => {
+            await nextTick();
+            await nextTick();
+        };
+        expect(menu.visible).toBe(false);
+        menu.toggle({ currentTarget: anchor, relatedTarget: button });
+        await flush();
+        expect(menu.visible).toBe(true);
+        expect(container()!.style.minWidth).toBe('260px');
+        menu.toggle({ currentTarget: anchor, relatedTarget: button });
+        await flush();
+        expect(menu.visible).toBe(false);
+        expect(document.activeElement).toBe(button);
+        menu.toggle({ currentTarget: anchor, relatedTarget: button });
+        await flush();
+        container()!
+            .querySelector('[role=menubar]')!
+            .dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true }));
+        await flush();
+        expect(container()).toBeNull();
+        expect(document.activeElement).toBe(button);
+    });
+
     it('walks its items from the first ArrowDown', async () => {
         const { open, menubar, press } = popup();
         await open();
