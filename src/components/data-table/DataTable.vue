@@ -158,7 +158,13 @@
                 return grouping.value;
             }
         },
-        onSortingChange: (updater) => apply(sorting, updater),
+        // TanStack would go back to page 1 on any filter, sort or data change. PrimeVue does so only on a header sort
+        // and a menu Apply or Clear, so those reset the page by hand and the clamp below covers a page that empties.
+        autoResetPageIndex: false,
+        onSortingChange: (updater) => {
+            apply(sorting, updater);
+            resetPage();
+        },
         onColumnFiltersChange: (updater) => apply(columnFilters, updater),
         onGlobalFilterChange: (updater) => apply(globalFilter, updater),
         onRowSelectionChange: (updater) => apply(rowSelection, updater),
@@ -194,6 +200,17 @@
     );
 
     const totalRows = computed(() => table.getPrePaginatedRowModel().rows.length);
+
+    function resetPage(): void {
+        pagination.value = { ...pagination.value, pageIndex: 0 };
+    }
+
+    // PrimeVue's Paginator moves to the last page when the current one no longer exists, but not when the count
+    // drops to zero, so a search that finds nothing keeps its page for when results come back.
+    watch(totalRows, (total) => {
+        const { pageIndex, pageSize } = pagination.value;
+        if (pageIndex > 0 && total > 0 && pageIndex * pageSize >= total) pagination.value = { ...pagination.value, pageIndex: Math.ceil(total / pageSize) - 1 };
+    });
 
     interface Section {
         header?: { row: TData; value: unknown; count: number };
@@ -303,7 +320,7 @@
                                     <IconSort v-else class="opacity-50" />
                                 </Button>
                                 <FlexRender v-else :header="header" />
-                                <DataTableFilterMenu v-if="filterOf(header.column)" :column="header.column" :filter="filterOf(header.column)!" :label="headerLabel(header)">
+                                <DataTableFilterMenu v-if="filterOf(header.column)" :column="header.column" :filter="filterOf(header.column)!" :label="headerLabel(header)" @apply="resetPage">
                                     <template v-if="slots[`filter-${header.column.id}`]" #default="scope">
                                         <slot :name="`filter-${header.column.id}`" v-bind="scope" />
                                     </template>

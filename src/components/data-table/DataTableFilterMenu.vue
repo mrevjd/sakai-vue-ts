@@ -14,6 +14,8 @@
         filter: DataTableColumnFilter;
         label: string;
     }>();
+    // PrimeVue's filter-apply, which Clear also raises; the table returns to the first page on it.
+    const emit = defineEmits<{ apply: [] }>();
 
     // An empty list would leave no draft mode at all, and Apply would then look up an undefined predicate.
     const modes = computed<MatchMode[]>(() => (props.filter.matchModes?.length ? props.filter.matchModes : DEFAULT_MATCH_MODES[props.filter.type]));
@@ -69,6 +71,7 @@
         // An emptied text input leaves '', which stays: PrimeVue keeps it and Not equals then passes no row.
         if (!rules.some(hasRuleValue)) props.column.setFilterValue(undefined);
         else props.column.setFilterValue(multiRule.value ? { operator: draftOperator.value, constraints: rules } : rules[0]);
+        emit('apply');
         open.value = false;
     }
 
@@ -77,6 +80,7 @@
         draftOperator.value = props.filter.operator ?? 'and';
         draftRules.value = [blankRule()];
         props.column.setFilterValue(undefined);
+        emit('apply');
         open.value = false;
     }
 

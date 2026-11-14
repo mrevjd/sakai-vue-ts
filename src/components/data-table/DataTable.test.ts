@@ -552,4 +552,66 @@ describe('DataTable', () => {
             wrapper.unmount();
         });
     });
+
+    // PrimeVue resets to the first page on Apply and on a sort, and otherwise only clamps when the page is gone.
+    describe('page position', () => {
+        it('stays on the page while the global search keeps it, and moves to the last page only when it is gone', async () => {
+            const wrapper = make();
+            await wrapper.get('[aria-label="Page 2"]').trigger('click');
+            expect(report(wrapper)).toBe('Showing 3 to 4 of 5 entries');
+            // apple, cherry, date and elder hold an e: two pages, so page 2 survives.
+            await wrapper.setProps({ globalFilter: 'e' });
+            expect(report(wrapper)).toBe('Showing 3 to 4 of 4 entries');
+            // Only elder is left, so page 2 no longer exists.
+            await wrapper.setProps({ globalFilter: 'el' });
+            await nextTick();
+            expect(report(wrapper)).toBe('Showing 1 to 1 of 1 entries');
+        });
+
+        it('keeps the page when the search finds nothing, as PrimeVue clamps only for a non-zero count', async () => {
+            const wrapper = make();
+            await wrapper.get('[aria-label="Page 3"]').trigger('click');
+            await wrapper.setProps({ globalFilter: 'zzz' });
+            await nextTick();
+            await wrapper.setProps({ globalFilter: '' });
+            await nextTick();
+            expect(report(wrapper)).toBe('Showing 5 to 5 of 5 entries');
+        });
+
+        it('keeps the page when the data changes', async () => {
+            const wrapper = make();
+            await wrapper.get('[aria-label="Page 2"]').trigger('click');
+            await wrapper.setProps({ data: products.slice(1) });
+            await nextTick();
+            expect(report(wrapper)).toBe('Showing 3 to 4 of 4 entries');
+        });
+
+        it('keeps the page when the parent clears every filter', async () => {
+            const wrapper = make({ globalFilter: 'e' });
+            await nextTick();
+            await wrapper.get('[aria-label="Page 2"]').trigger('click');
+            (wrapper.vm as unknown as Exposed).clearFilters();
+            await nextTick();
+            expect(report(wrapper)).toBe('Showing 3 to 4 of 5 entries');
+        });
+
+        it('returns to the first page on a sort', async () => {
+            const wrapper = make();
+            await wrapper.get('[aria-label="Page 2"]').trigger('click');
+            await wrapper.findAll('[data-slot=data-table-sort]')[0]!.trigger('click');
+            expect(report(wrapper)).toBe('Showing 1 to 2 of 5 entries');
+        });
+
+        it('returns to the first page on Apply and on Clear in a filter menu', async () => {
+            const wrapper = make({}, {}, { attachTo: document.body });
+            for (const button of ['apply', 'clear']) {
+                await wrapper.get('[aria-label="Page 2"]').trigger('click');
+                await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+                document.body.querySelector<HTMLButtonElement>(`[data-slot=data-table-filter-${button}]`)!.click();
+                await nextTick();
+                expect(report(wrapper)).toBe('Showing 1 to 2 of 5 entries');
+            }
+            wrapper.unmount();
+        });
+    });
 });
