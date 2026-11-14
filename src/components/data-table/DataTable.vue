@@ -12,6 +12,7 @@
     import { pinStyle, pinnedSide } from './pinning';
     import { isClickable, onSelectionRowKeydown, onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
     import { shiftSpaceSelection, type SingleSelection } from './singleSelection';
+    import { mergeMultipleSelection, sameRows } from './multiSelection';
     import { features, type DataTableFeatures } from './features';
     import { cloneFilterValue, useFilterDrafts, type InitialColumnFilter } from './filterDrafts';
     import type { DataTableColumnFilter, DataTableColumnMeta } from './filters';
@@ -97,7 +98,20 @@
         target.value = typeof updater === 'function' ? (updater as (old: T) => T)(target.value) : updater;
     }
 
-    const selectionColumn = createSelectionColumn<TData>(rowSelection);
+    // PrimeVue's toggleRowsWithCheckbox: select all takes processedData, the filtered and sorted rows in that order,
+    // which the rowSelection watcher then emits as it is instead of merging.
+    let replacement: string[] | null = null;
+    function toggleAllRows(checked: boolean): void {
+        const ids = checked
+            ? table
+                  .getSortedRowModel()
+                  .flatRows.filter((row) => !row.getIsGrouped())
+                  .map((row) => row.id)
+            : [];
+        replacement = ids;
+        rowSelection.value = Object.fromEntries(ids.map((id) => [id, true]));
+    }
+    const selectionColumn = createSelectionColumn<TData>(rowSelection, toggleAllRows);
     const expanderColumn = createExpanderColumn<TData>();
 
     const allColumns = computed(() => {
@@ -212,10 +226,21 @@
     // flatRows, not rows: rows holds only top-level selections, so a selected sub-row would be missing from the model
     // and the inbound watcher below would then clear it from rowSelection.
     // A single-selection table reports its rows in the order PrimeVue would hold them, so a key range keeps page order.
-    watch(rowSelection, () => {
-        const ids = props.selectionMode === 'single' ? singleSelection.value : null;
+    // A checkbox table keeps PrimeVue's order too (multiSelection.ts); a tree keeps data order, as TreeTable's
+    // selectionKeys have none.
+    watch(rowSelection, (state) => {
+        const order = replacement;
+        replacement = null;
         const rowsById = table.getCoreRowModel().rowsById;
-        selection.value = ids ? ids.flatMap((id) => (rowsById[id] ? [rowsById[id].original] : [])) : table.getSelectedRowModel().flatRows.map((row) => row.original);
+        const ids = props.selectionMode === 'single' ? singleSelection.value : props.subRowsKey ? null : order;
+        if (props.selectionMode === 'single' || props.subRowsKey || order) {
+            selection.value = ids ? ids.flatMap((id) => (rowsById[id] ? [rowsById[id].original] : [])) : table.getSelectedRowModel().flatRows.map((row) => row.original);
+            return;
+        }
+        const selectedIds = new Set(Object.keys(state).filter((id) => state[id]));
+        const next = mergeMultipleSelection(selection.value ?? [], selectedIds, table.getCoreRowModel().rows, (row) => String(row[props.rowKey]));
+        // A selection the page set comes back through here unchanged, and re-emitting it would be noise.
+        if (!sameRows(next, selection.value ?? [])) selection.value = next;
     });
     // Rows are keyed by rowKey on both sides, so a parent can pre-select or extend the model and see the checkboxes follow.
     // Only the key list is watched: a deep watch would walk every field of every selected row on each change. Reading

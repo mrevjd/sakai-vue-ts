@@ -5,7 +5,7 @@ import DataTableRowToggle from './DataTableRowToggle.vue';
 import type { DataTableFeatures } from './features';
 
 /** The checkbox column of a `selectable` table, PrimeVue's `<Column selectionMode="multiple">`. */
-export function createSelectionColumn<TData extends RowData>(rowSelection: Ref<RowSelectionState>): ColumnDef<DataTableFeatures, TData> {
+export function createSelectionColumn<TData extends RowData>(rowSelection: Ref<RowSelectionState>, toggleAll: (checked: boolean) => void): ColumnDef<DataTableFeatures, TData> {
     return {
         id: '__select',
         enableSorting: false,
@@ -13,15 +13,14 @@ export function createSelectionColumn<TData extends RowData>(rowSelection: Ref<R
         // rather than inheriting TanStack's 150px default.
         size: 48,
         // PrimeVue's HeaderCheckbox: binary, checked only when every filtered row on every page is selected,
-        // disabled with no rows. Checking replaces the selection with those rows; unchecking clears it all.
+        // disabled with no rows. Checking replaces the selection with those rows; unchecking clears it all. The table
+        // does the replacing, since the order of the new selection is its to decide.
         header: ({ table }) => {
             const rows = table.getPreGroupedRowModel().flatRows;
             return h(Checkbox, {
                 modelValue: rows.length > 0 && rows.every((row) => rowSelection.value[row.id]),
                 disabled: rows.length === 0,
-                'onUpdate:modelValue': (value: boolean | 'indeterminate') => {
-                    rowSelection.value = value === true ? Object.fromEntries(rows.map((row) => [row.id, true])) : {};
-                },
+                'onUpdate:modelValue': (value: boolean | 'indeterminate') => toggleAll(value === true),
                 'aria-label': 'Select all rows'
             });
         },

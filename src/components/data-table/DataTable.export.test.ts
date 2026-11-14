@@ -91,9 +91,9 @@ describe('DataTable exportCSV', () => {
     });
 
     it('exports only the selection with selectionOnly', async () => {
-        const wrapper = make({ selectable: true, selection: [items[0], items[2]] });
+        const wrapper = make({ selectable: true, selection: [items[2], items[0]] });
         (wrapper.vm as unknown as Exposed).exportCSV({ selectionOnly: true });
-        expect(await exported()).toBe('"Name","Price","count","Identifier"\n"banana","3","7","1"\n"cherry","2","4","3"\n');
+        expect(await exported()).toBe('"Name","Price","count","Identifier"\n"cherry","2","4","3"\n"banana","3","7","1"\n');
     });
 
     it('keeps the formula guard on exported cells', async () => {
