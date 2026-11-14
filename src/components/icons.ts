@@ -50,6 +50,8 @@ export {
     ThumbsUp as IconFacebook, // pi-facebook (lucide ships no brand icons)
     Smile as IconFaceSmile, // pi-face-smile
     File as IconFile, // pi-file
+    // pi-filter-fill has no export of its own: IconFilter with fill-current is the filled funnel
+    // (DataTableFilterMenu draws an active filter that way).
     Funnel as IconFilter, // pi-filter
     FunnelX as IconFilterSlash, // pi-filter-slash
     ExternalLink as IconGithub, // pi-github (lucide ships no brand icons)

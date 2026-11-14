@@ -69,7 +69,8 @@
     <Popover v-model:open="open">
         <PopoverTrigger as-child>
             <Button variant="ghost" size="icon-xs" :class="cn(active && 'text-primary')" :aria-label="`Filter ${props.label}`" :data-active="active || undefined">
-                <IconFilter class="size-3.5" />
+                <!-- PrimeVue swaps FilterIcon for FilterFillIcon on an active filter; filling the outline glyph draws it. -->
+                <IconFilter :class="cn('size-3.5', active && 'fill-current')" />
             </Button>
         </PopoverTrigger>
         <PopoverContent align="start" class="flex w-64 flex-col gap-3" data-slot="data-table-filter-menu">

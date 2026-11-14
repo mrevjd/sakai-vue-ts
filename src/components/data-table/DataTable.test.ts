@@ -1133,6 +1133,52 @@ describe('DataTable', () => {
         });
     });
 
+    // PrimeVue's ColumnFilter swaps FilterIcon for FilterFillIcon when hasFilter(), which reads the applied first rule.
+    describe('filter icon', () => {
+        const ruleColumns = helper.columns([helper.accessor('name', { header: 'Name', meta: { filter: { type: 'text', operator: 'and' } } })]);
+
+        function icon(wrapper: ReturnType<typeof mount>): Element {
+            return wrapper.get('[aria-label="Filter Name"] svg').element;
+        }
+
+        async function applyRules(wrapper: ReturnType<typeof mount>, values: string[]): Promise<void> {
+            await wrapper.get('[aria-label="Filter Name"]').trigger('click');
+            if (document.body.querySelectorAll('[data-slot=data-table-filter-rule]').length < values.length) {
+                document.body.querySelector<HTMLButtonElement>('[data-slot=data-table-filter-add-rule]')!.click();
+                await nextTick();
+            }
+            const inputs = Array.from(document.body.querySelectorAll<HTMLInputElement>('[data-slot=data-table-filter-value]'));
+            for (const [index, value] of values.entries()) {
+                inputs[index]!.value = value;
+                inputs[index]!.dispatchEvent(new Event('input'));
+            }
+            await nextTick();
+            document.body.querySelector<HTMLButtonElement>('[data-slot=data-table-filter-apply]')!.click();
+            await nextTick();
+        }
+
+        it('shows the outline funnel until a filter applies, then the filled funnel', async () => {
+            const wrapper = mount(DataTable<Product>, { props: { columns: ruleColumns, data: products, rowKey: 'id' }, attachTo: document.body });
+            expect(icon(wrapper).getAttribute('class')).not.toContain('fill-current');
+            await applyRules(wrapper, ['ba']);
+            expect(icon(wrapper).getAttribute('class')).toContain('fill-current');
+            wrapper.unmount();
+        });
+
+        it('lights from the first rule only, counting a whitespace-only first rule as blank', async () => {
+            const wrapper = mount(DataTable<Product>, { props: { columns: ruleColumns, data: products, rowKey: 'id' }, attachTo: document.body });
+            await applyRules(wrapper, ['', 'ch']);
+            expect(wrapper.findAll('tbody tr').map((r) => r.text())).toEqual(['cherry']);
+            expect(wrapper.get('[aria-label="Filter Name"]').attributes('data-active')).toBeUndefined();
+            expect(icon(wrapper).getAttribute('class')).not.toContain('fill-current');
+            await applyRules(wrapper, ['  ', 'ch']);
+            expect(wrapper.get('[aria-label="Filter Name"]').attributes('data-active')).toBeUndefined();
+            await applyRules(wrapper, ['ch', '']);
+            expect(wrapper.get('[aria-label="Filter Name"]').attributes('data-active')).toBe('true');
+            wrapper.unmount();
+        });
+    });
+
     // TableDoc's initFilters1 starts Activity on an applied [0, 100] between filter and its Clear button restores it.
     describe('initial filters', () => {
         const rangeColumns = helper.columns([

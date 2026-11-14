@@ -75,17 +75,20 @@
                 <IconArrowDown v-else-if="column.getIsSorted() === 'desc'" class="size-4" />
                 <IconSort v-else class="size-4 opacity-50" />
             </span>
-            <DataTableFilterMenu v-if="filter" :column="column" :filter="filter" :label="label" :drafts="props.drafts" @apply="emit('filter-apply')">
-                <template v-if="slots[`filter-${column.id}`]" #default="scope">
-                    <slot :name="`filter-${column.id}`" v-bind="scope" />
-                </template>
-                <template v-if="slots[`filter-clear-${column.id}`]" #clear="scope">
-                    <slot :name="`filter-clear-${column.id}`" v-bind="scope" />
-                </template>
-                <template v-if="slots[`filter-apply-${column.id}`]" #apply="scope">
-                    <slot :name="`filter-apply-${column.id}`" v-bind="scope" />
-                </template>
-            </DataTableFilterMenu>
+            <!-- PrimeVue's menu filter sits at the far end of the header content (margin-inline-start: auto). -->
+            <span v-if="filter" class="ms-auto inline-flex" data-slot="data-table-filter">
+                <DataTableFilterMenu :column="column" :filter="filter" :label="label" :drafts="props.drafts" @apply="emit('filter-apply')">
+                    <template v-if="slots[`filter-${column.id}`]" #default="scope">
+                        <slot :name="`filter-${column.id}`" v-bind="scope" />
+                    </template>
+                    <template v-if="slots[`filter-clear-${column.id}`]" #clear="scope">
+                        <slot :name="`filter-clear-${column.id}`" v-bind="scope" />
+                    </template>
+                    <template v-if="slots[`filter-apply-${column.id}`]" #apply="scope">
+                        <slot :name="`filter-apply-${column.id}`" v-bind="scope" />
+                    </template>
+                </DataTableFilterMenu>
+            </span>
         </div>
     </TableHead>
 </template>
