@@ -134,8 +134,16 @@ describe('DataTable', () => {
     it('renders custom cells and the empty slot', () => {
         expect(make().findAll('tbody tr')[0]!.text()).toContain('$3');
         const empty = make({ data: [] }, { empty: 'Nothing here' });
-        expect(empty.text()).toContain('Nothing here');
+        expect(empty.get('[data-slot=data-table-empty]').text()).toBe('Nothing here');
         expect(report(empty)).toBe('Showing 0 to 0 of 0 entries');
+    });
+
+    // PrimeVue's empty row renders only the #empty template, so with none it is a blank row.
+    it('renders a blank empty row when no empty slot is given', () => {
+        const empty = make({ data: [] });
+        const row = empty.get('[data-slot=data-table-empty]');
+        expect(row.text()).toBe('');
+        expect(row.get('td').attributes('colspan')).toBe('3');
     });
 
     it('emits row-click with the original record', async () => {
@@ -232,9 +240,24 @@ describe('DataTable', () => {
         expect(wrapper.findAll('tbody tr')).toHaveLength(1);
     });
 
-    it('shows the loading slot over the body and gridline and hover classes on request', () => {
-        const loading = make({ loading: true }, { loading: 'Loading customers.' });
-        expect(loading.get('[data-slot=data-table-loading]').text()).toBe('Loading customers.');
+    it('masks the whole table while loading and keeps the rows under it', () => {
+        const loading = make({ loading: true }, { loading: 'Loading customers.', header: '<span data-testid="head">Head</span>' });
+        const root = loading.get('[data-slot=data-table]');
+        const mask = root.get('[data-slot=data-table-mask]');
+        expect(mask.element.parentElement).toBe(root.element);
+        expect(mask.text()).toBe('Loading customers.');
+        expect(mask.find('[data-slot=data-table-loading-icon]').exists()).toBe(false);
+        expect(loading.findAll('tbody tr[data-depth]')).toHaveLength(2);
+        expect(loading.find('[data-testid=head]').exists()).toBe(true);
+        expect(loading.find('[data-slot=paginator]').exists()).toBe(true);
+    });
+
+    it('shows a spinning icon in the mask when no loading slot is given, and no mask when not loading', () => {
+        expect(make({ loading: true }).find('[data-slot=data-table-mask] [data-slot=data-table-loading-icon]').exists()).toBe(true);
+        expect(make().find('[data-slot=data-table-mask]').exists()).toBe(false);
+    });
+
+    it('shows gridline and hover classes on request', () => {
         const styled = make({ showGridlines: true, rowHover: true });
         expect(styled.get('[data-slot=data-table]').attributes('data-gridlines')).toBe('true');
         expect(styled.get('[data-slot=data-table]').attributes('data-row-hover')).toBe('true');

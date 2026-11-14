@@ -2,11 +2,11 @@
     import type { Column, ColumnDef, ColumnFiltersState, ColumnPinningState, ExpandedState, GroupingState, Header, PaginationState, Row, RowSelectionState, SortingState, Updater } from '@tanstack/vue-table';
     import { FlexRender, useTable } from '@tanstack/vue-table';
     import { computed, h, ref, useSlots, watch, type HTMLAttributes } from 'vue';
-    import { IconAngleRight, IconArrowDown, IconArrowUp, IconSort } from '@/components/icons';
+    import { IconAngleRight, IconArrowDown, IconArrowUp, IconSort, IconSpinner } from '@/components/icons';
     import Paginator from '@/components/Paginator.vue';
     import { Button } from '@/components/ui/button';
     import { Checkbox } from '@/components/ui/checkbox';
-    import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+    import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
     import { cn } from '@/lib/utils';
     import DataTableFilterMenu from './DataTableFilterMenu.vue';
     import { features, type DataTableFeatures } from './features';
@@ -284,7 +284,13 @@
 </script>
 
 <template>
-    <div :class="cn('flex flex-col', props.class)" data-slot="data-table" :data-gridlines="props.showGridlines || undefined" :data-row-hover="props.rowHover || undefined">
+    <div :class="cn('relative flex flex-col', props.class)" data-slot="data-table" :data-gridlines="props.showGridlines || undefined" :data-row-hover="props.rowHover || undefined">
+        <!-- PrimeVue's loading mask covers the whole root, header and paginator included, over rows that stay
+             rendered. It sits above the sticky header (z-20). The background is an interim tint until Plan 4c
+             sets the preset's mask colour. -->
+        <div v-if="props.loading" class="absolute inset-0 z-30 flex items-center justify-center bg-background/50" data-slot="data-table-mask">
+            <slot name="loading"><IconSpinner class="size-8 animate-spin" data-slot="data-table-loading-icon" /></slot>
+        </div>
         <div v-if="$slots.header" class="mb-4"><slot name="header" /></div>
         <!-- The vendored Table wraps its <table> in an overflow-x-auto container; that overflow is reset here so
              this div is the one scroll container both the sticky header and the frozen cells stick to. -->
@@ -336,12 +342,10 @@
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    <TableRow v-if="props.loading">
-                        <TableCell :colspan="allColumns.length" class="py-8 text-center text-muted-foreground" data-slot="data-table-loading"><slot name="loading">Loading.</slot></TableCell>
+                    <!-- PrimeVue's empty row renders the #empty template and nothing else, so with no slot it is blank. -->
+                    <TableRow v-if="table.getRowModel().rows.length === 0" data-slot="data-table-empty">
+                        <TableCell :colspan="allColumns.length"><slot name="empty" /></TableCell>
                     </TableRow>
-                    <TableEmpty v-else-if="table.getRowModel().rows.length === 0" :colspan="allColumns.length">
-                        <slot name="empty">No records found.</slot>
-                    </TableEmpty>
                     <template v-else>
                         <template v-for="(section, index) in sections" :key="index">
                             <TableRow v-if="section.header" class="bg-muted/50 font-semibold" data-slot="data-table-group-header">

@@ -33,7 +33,8 @@
     const customers2 = ref<CustomerRow[]>([]);
     const customers3 = ref<CustomerRow[]>([]);
     const products = ref<ProductRow[]>([]);
-    const loading1 = ref<boolean>(true);
+    // The original starts this at null and only ever sets it false, so the table never shows its loading text.
+    const loading1 = ref<boolean>(false);
     const globalFilter = ref('');
     const balanceFrozen = ref(false);
 
