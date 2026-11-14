@@ -1,13 +1,14 @@
 <script setup lang="ts">
-    import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useSlots, watch } from 'vue';
+    import { onBeforeUnmount, ref, shallowRef, useSlots, watch } from 'vue';
     import { isTouchDevice, useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { cn } from '@/lib/utils';
     import { absolutePosition, getOuterWidth, MENU_Z_INDEX, ZIndex } from '@/utils/overlay';
     import TieredMenuSub from './TieredMenuSub.vue';
-    import { itemLabel, isDisabled, isVisible, type MenuModelItem } from './model';
-    import { createProcessedItems, findLastIndex, isPrintableCharacter, type ProcessedMenuItem, type ProcessedMenuItemEvent } from './processed';
+    import type { MenuModelItem } from './model';
+    import { isPrintableCharacter, type ProcessedMenuItemEvent } from './processed';
     import { activationTarget } from './slotProps';
     import { useMenuId } from './useMenuId';
+    import { focusElement, initialFocusedItemInfo, useBreakpointQuery, useMenuState } from './useMenuState';
 
     // PrimeVue 4.5.5's TieredMenu (tieredmenu/index.mjs), props, events, state machine and keyboard model ported as
     // is: a submenu opens only on a click or a key, after which hover moves the open path (`dirty`); a leaf click, an
@@ -32,13 +33,6 @@
     );
     const emit = defineEmits<{ focus: [event: FocusEvent]; blur: [event: FocusEvent]; 'before-show': []; 'before-hide': []; hide: []; show: [] }>();
 
-    // `level` is left unset by PrimeVue's ArrowLeft and ArrowRight, which its Escape handler then reads as "not root".
-    interface FocusedItemInfo {
-        index: number;
-        level?: number;
-        parentKey: string;
-    }
-
     const menuId = useMenuId();
     const slots = useSlots();
     const container = ref<HTMLElement | null>(null);
@@ -50,58 +44,29 @@
     const target = shallowRef<HTMLElement | null>(null);
     let relatedTarget: HTMLElement | null = null;
     const focused = ref(false);
-    const focusedItemInfo = ref<FocusedItemInfo>({ index: -1, level: 0, parentKey: '' });
-    // Replaced, never mutated in place, so a shallowRef tracks it (and keeps the recursive item type out of UnwrapRef).
-    const activeItemPath = shallowRef<ProcessedMenuItem[]>([]);
     const dirty = ref(false);
-    const queryMatches = ref(false);
-    let searchValue = '';
-    let searchTimeout: ReturnType<typeof setTimeout> | undefined;
+    const {
+        processedItems,
+        activeItemPath,
+        focusedItemInfo,
+        visibleItems,
+        focusedItemId,
+        isGroup,
+        isSelected,
+        findFirstItemIndex,
+        findLastItemIndex,
+        findFirstFocusedItemIndex,
+        findLastFocusedItemIndex,
+        findNextItemIndex,
+        findPrevItemIndex,
+        scrollInView,
+        changeFocusedItemIndex,
+        resetSearch,
+        searchItems
+    } = useMenuState(() => props.model, menuId, menubar);
+    const queryMatches = useBreakpointQuery(() => props.breakpoint);
 
-    const processedItems = computed(() => createProcessedItems(props.model));
-    const visibleItems = computed(() => activeItemPath.value.find((p) => p.key === focusedItemInfo.value.parentKey)?.items ?? processedItems.value);
-    const focusedItemId = computed(() => {
-        const { index, parentKey } = focusedItemInfo.value;
-        return index !== -1 ? `${menuId.value}${parentKey ? `_${parentKey}` : ''}_${index}` : null;
-    });
-
-    const isGroup = (p: ProcessedMenuItem | undefined) => !!p && p.items.length > 0;
-    const isValidItem = (p: ProcessedMenuItem | undefined) => !!p && !isDisabled(p.item) && !p.item.separator && isVisible(p.item);
-    const isSelected = (p: ProcessedMenuItem) => activeItemPath.value.some((a) => a.key === p.key);
-    const isItemMatched = (p: ProcessedMenuItem) => isValidItem(p) && !!itemLabel(p.item)?.toLocaleLowerCase().startsWith(searchValue.toLocaleLowerCase());
-
-    // @primeuix/utils focus: a no-op when the element already has focus, so no second focus event fires.
-    function focusElement(element: HTMLElement | null | undefined): void {
-        if (element && document.activeElement !== element) element.focus();
-    }
     const focusMenubar = () => focusElement(menubar());
-    const findFirstItemIndex = () => visibleItems.value.findIndex(isValidItem);
-    const findLastItemIndex = () => findLastIndex(visibleItems.value, isValidItem);
-    const findSelectedItemIndex = () => visibleItems.value.findIndex((p) => isValidItem(p) && isSelected(p));
-    const findFirstFocusedItemIndex = () => (findSelectedItemIndex() < 0 ? findFirstItemIndex() : findSelectedItemIndex());
-    const findLastFocusedItemIndex = () => (findSelectedItemIndex() < 0 ? findLastItemIndex() : findSelectedItemIndex());
-
-    function findNextItemIndex(index: number): number {
-        const matched = index < visibleItems.value.length - 1 ? visibleItems.value.slice(index + 1).findIndex(isValidItem) : -1;
-        return matched > -1 ? matched + index + 1 : index;
-    }
-
-    function findPrevItemIndex(index: number): number {
-        const matched = index > 0 ? findLastIndex(visibleItems.value.slice(0, index), isValidItem) : -1;
-        return matched > -1 ? matched : index;
-    }
-
-    function scrollInView(): void {
-        const id = focusedItemId.value;
-        if (id) menubar()?.querySelector(`[id="${id}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'start' });
-    }
-
-    function changeFocusedItemIndex(index: number): void {
-        if (focusedItemInfo.value.index !== index) {
-            focusedItemInfo.value.index = index;
-            scrollInView();
-        }
-    }
 
     function show(event: Event, isFocus?: boolean): void {
         if (props.popup) {
@@ -120,7 +85,7 @@
             visible.value = false;
         }
         activeItemPath.value = [];
-        focusedItemInfo.value = { index: -1, level: 0, parentKey: '' };
+        focusedItemInfo.value = initialFocusedItemInfo();
         if (isFocus) focusElement(relatedTarget || target.value || menubar());
         dirty.value = false;
         target.value = null;
@@ -141,8 +106,8 @@
 
     function onBlur(event: FocusEvent): void {
         focused.value = false;
-        focusedItemInfo.value = { index: -1, level: 0, parentKey: '' };
-        searchValue = '';
+        focusedItemInfo.value = initialFocusedItemInfo();
+        resetSearch();
         dirty.value = false;
         emit('blur', event);
     }
@@ -208,7 +173,7 @@
         if (processedItem && processedItem.parent !== null) {
             const parentItem = activeItemPath.value.find((p) => p.key === processedItem.parentKey);
             focusedItemInfo.value = { index: -1, parentKey: parentItem ? parentItem.parentKey : '' };
-            searchValue = '';
+            resetSearch();
             onArrowDownKey(event);
         }
         activeItemPath.value = activeItemPath.value.filter((p) => p.parentKey !== focusedItemInfo.value.parentKey);
@@ -220,7 +185,7 @@
         if (processedItem && isGroup(processedItem)) {
             onItemChange({ processedItem });
             focusedItemInfo.value = { index: -1, parentKey: processedItem.key };
-            searchValue = '';
+            resetSearch();
             onArrowDownKey(event);
         }
         event.preventDefault();
@@ -254,25 +219,6 @@
         const processedItem = visibleItems.value[focusedItemInfo.value.index];
         if (focusedItemInfo.value.index !== -1 && processedItem && !isGroup(processedItem)) onItemChange({ processedItem });
         hide();
-    }
-
-    function searchItems(char: string): void {
-        searchValue = searchValue + char;
-        const { index } = focusedItemInfo.value;
-        let itemIndex: number;
-        if (index !== -1) {
-            itemIndex = visibleItems.value.slice(index).findIndex(isItemMatched);
-            itemIndex = itemIndex === -1 ? visibleItems.value.slice(0, index).findIndex(isItemMatched) : itemIndex + index;
-        } else {
-            itemIndex = visibleItems.value.findIndex(isItemMatched);
-        }
-        if (itemIndex === -1 && index === -1) itemIndex = findFirstFocusedItemIndex();
-        if (itemIndex !== -1) changeFocusedItemIndex(itemIndex);
-        clearTimeout(searchTimeout);
-        searchTimeout = setTimeout(() => {
-            searchValue = '';
-            searchTimeout = undefined;
-        }, 500);
     }
 
     function onKeyDown(event: KeyboardEvent): void {
@@ -387,20 +333,9 @@
         { flush: 'post' }
     );
 
-    let query: MediaQueryList | undefined;
-    const onQueryChange = () => {
-        queryMatches.value = query?.matches ?? false;
-    };
-    onMounted(() => {
-        query = window.matchMedia(`(max-width: ${props.breakpoint})`);
-        queryMatches.value = query.matches;
-        query.addEventListener('change', onQueryChange);
-    });
     onBeforeUnmount(() => {
         unbindOutsideClickListener();
         window.removeEventListener('resize', onResize);
-        query?.removeEventListener('change', onQueryChange);
-        clearTimeout(searchTimeout);
         if (props.autoZIndex) ZIndex.clear(overlay);
     });
 </script>
