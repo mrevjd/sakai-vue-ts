@@ -47,13 +47,13 @@ describe('DataView', () => {
         await wrapper.get('[aria-label="Next page"]').trigger('click');
         await wrapper.setProps({ rows: 10 });
         expect(wrapper.findAll('[data-testid=list] li').map((li) => li.text())).toEqual(['Bamboo Watch', 'Black Watch', 'Blue Band']);
-        expect(wrapper.findAll('[data-testid=list] li')).toHaveLength(3);
     });
 
     it('falls back to the default page size when rows is zero', () => {
         const wrapper = mount(DataView<Item>, { props: { value: items, paginator: true, rows: 0 }, slots });
         expect(wrapper.findAll('[data-testid=list] li')).toHaveLength(3);
-        expect(wrapper.findAll('[data-testid=list] li')).toHaveLength(3);
+        expect(wrapper.find('[aria-label="Page 1"]').exists()).toBe(true);
+        expect(wrapper.find('[aria-label="Page 2"]').exists()).toBe(false);
     });
 
     it('shows no page report and no rows-per-page select unless asked, as PrimeVue does', () => {

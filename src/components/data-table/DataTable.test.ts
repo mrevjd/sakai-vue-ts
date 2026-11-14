@@ -63,6 +63,26 @@ describe('DataTable', () => {
         expect(order.indexOf('data-table-report')).toBeLessThan(order.indexOf('Rows per page'));
     });
 
+    it('renders no rows-per-page select for an empty options list', () => {
+        const wrapper = make({ pageSizeOptions: [] });
+        expect(wrapper.find('[aria-label="Rows per page"]').exists()).toBe(false);
+    });
+
+    it('fills every PrimeVue page-report placeholder', async () => {
+        const wrapper = make({ reportTemplate: '{currentPage} of {totalPages}, rows {rows}, {first}-{last} of {totalRecords}' });
+        expect(report(wrapper)).toBe('1 of 3, rows 2, 1-2 of 5');
+        await wrapper.get('[aria-label="Next page"]').trigger('click');
+        expect(report(wrapper)).toBe('2 of 3, rows 2, 3-4 of 5');
+        const empty = make({ data: [], reportTemplate: '{currentPage} of {totalPages}, {first}-{last} of {totalRecords}' });
+        expect(report(empty)).toBe('0 of 0, 0-0 of 0');
+    });
+
+    it('fills only the first occurrence of a repeated placeholder, as PrimeVue does', () => {
+        // PrimeVue's CurrentPageReport chains String.replace with string patterns, which stops at the first match.
+        const wrapper = make({ reportTemplate: '{first} and {first}' });
+        expect(report(wrapper)).toBe('1 and {first}');
+    });
+
     it('sorts when a sortable header is clicked', async () => {
         const wrapper = make();
         const nameHeader = wrapper.findAll('[data-slot=data-table-sort]')[0]!;

@@ -23,7 +23,15 @@
         if (!props.reportTemplate) return '';
         const first = props.total === 0 ? 0 : page.value * pageSize.value + 1;
         const last = Math.min(props.total, (page.value + 1) * pageSize.value);
-        return props.reportTemplate.replace('{first}', String(first)).replace('{last}', String(last)).replace('{totalRecords}', String(props.total));
+        const currentPage = props.pageCount > 0 ? page.value + 1 : 0;
+        // Same placeholders, order and first-match-only String.replace as PrimeVue's CurrentPageReport.
+        return props.reportTemplate
+            .replace('{currentPage}', String(currentPage))
+            .replace('{totalPages}', String(props.pageCount))
+            .replace('{first}', String(first))
+            .replace('{last}', String(last))
+            .replace('{rows}', String(pageSize.value))
+            .replace('{totalRecords}', String(props.total));
     });
 
     // Five page links centred on the current page, clamped to the ends, as PrimeVue's paginator does.
