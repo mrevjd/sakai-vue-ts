@@ -1,9 +1,11 @@
 import { mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tracked, unmountTracked } from '@/test/tracked';
 import PanelMenu from './PanelMenu.vue';
 import type { MenuModelItem } from './model';
 
 afterEach(() => {
+    unmountTracked();
     document.body.innerHTML = '';
 });
 
@@ -28,7 +30,7 @@ function header(wrapper: VueWrapper, label: string): DOMWrapper<HTMLElement> {
 
 describe('PanelMenu', () => {
     it('renders root headers collapsed and expands on click, nested levels included', async () => {
-        const wrapper = mount(PanelMenu, { props: { model }, attachTo: document.body });
+        const wrapper = tracked(mount(PanelMenu, { props: { model }, attachTo: document.body }));
         expect(wrapper.findAll('[data-slot=panel-menu-header]').map((h) => h.text())).toEqual(['Customers', 'Orders']);
         expect(shownItems(wrapper)).toEqual([]);
         await wrapper.findAll('[data-slot=panel-menu-header]')[0]!.trigger('click');
@@ -38,7 +40,7 @@ describe('PanelMenu', () => {
     });
 
     it('collapses again on a second click', async () => {
-        const wrapper = mount(PanelMenu, { props: { model }, attachTo: document.body });
+        const wrapper = tracked(mount(PanelMenu, { props: { model }, attachTo: document.body }));
         const orders = wrapper.findAll('[data-slot=panel-menu-header]')[1]!;
         await orders.trigger('click');
         expect(shownItems(wrapper)).toHaveLength(1);
@@ -49,7 +51,7 @@ describe('PanelMenu', () => {
     it('renders a url leaf as one anchor that runs its command once', async () => {
         const command = vi.fn();
         const leaf = { label: 'Docs', url: 'https://x', command };
-        const wrapper = mount(PanelMenu, { props: { model: [leaf] } });
+        const wrapper = tracked(mount(PanelMenu, { props: { model: [leaf] } }));
         expect(wrapper.find('button a').exists()).toBe(false);
         await wrapper.get('a[href]').trigger('click');
         expect(command).toHaveBeenCalledTimes(1);
@@ -58,7 +60,7 @@ describe('PanelMenu', () => {
 
     describe('accordion (B32)', () => {
         it('opening one root panel closes the one that was open', async () => {
-            const wrapper = mount(PanelMenu, { props: { model }, attachTo: document.body });
+            const wrapper = tracked(mount(PanelMenu, { props: { model }, attachTo: document.body }));
             await header(wrapper, 'Customers').trigger('click');
             await header(wrapper, 'Orders').trigger('click');
             expect(header(wrapper, 'Customers').attributes('aria-expanded')).toBe('false');
@@ -67,7 +69,7 @@ describe('PanelMenu', () => {
         });
 
         it('keeps several root panels open with multiple', async () => {
-            const wrapper = mount(PanelMenu, { props: { model, multiple: true }, attachTo: document.body });
+            const wrapper = tracked(mount(PanelMenu, { props: { model, multiple: true }, attachTo: document.body }));
             await header(wrapper, 'Customers').trigger('click');
             await header(wrapper, 'Orders').trigger('click');
             expect(shownItems(wrapper)).toEqual(['New', 'Edit', 'View']);
@@ -84,7 +86,7 @@ describe('PanelMenu', () => {
                 },
                 { label: 'Orders', items: [{ label: 'View' }] }
             ];
-            const wrapper = mount(PanelMenu, { props: { model: nested }, attachTo: document.body });
+            const wrapper = tracked(mount(PanelMenu, { props: { model: nested }, attachTo: document.body }));
             const item = (label: string) => wrapper.findAll('[data-slot=panel-menu-item]').find((i) => i.text() === label)!;
             await header(wrapper, 'Customers').trigger('click');
             await item('New').trigger('click');
@@ -105,7 +107,7 @@ describe('PanelMenu', () => {
         ];
 
         function setup(items: MenuModelItem[] = keyed) {
-            const wrapper = mount(PanelMenu, { props: { model: items }, attachTo: document.body });
+            const wrapper = tracked(mount(PanelMenu, { props: { model: items }, attachTo: document.body }));
             const focusedLabel = () => (document.activeElement as HTMLElement | null)?.textContent?.trim();
             // The tree's active descendant is a treeitem, named by its own label rather than its subtree's text.
             const activeItem = () => {

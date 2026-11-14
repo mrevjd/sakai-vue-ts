@@ -9,9 +9,21 @@
 
     // PrimeVue 4.5.5's PanelMenu (panelmenu/index.mjs): an accordion by default, where opening one root panel closes
     // the open one, and `multiple` lets several stay open. Each enabled header is a tab stop with ArrowUp, ArrowDown,
-    // Home and End between headers; ArrowDown on an open header enters its tree (PanelMenuList).
+    // Home and End between headers; ArrowDown on an open header enters its tree (PanelMenuList). With `expandedKeys`
+    // (v-model:expandedKeys) the open panels and groups are the model items whose `key` is set there, and every
+    // toggle asks for new keys through update:expandedKeys instead of opening anything itself.
     defineOptions({ name: 'PanelMenu' });
-    const props = withDefaults(defineProps<{ model: MenuModelItem[]; multiple?: boolean; class?: string }>(), { multiple: false, class: undefined });
+    const props = withDefaults(defineProps<{ model: MenuModelItem[]; expandedKeys?: Record<string, boolean> | null; multiple?: boolean; tabindex?: number; class?: string }>(), {
+        expandedKeys: null,
+        multiple: false,
+        tabindex: 0,
+        class: undefined
+    });
+    const emit = defineEmits<{
+        'update:expandedKeys': [keys: Record<string, boolean>];
+        'panel-open': [event: { originalEvent: Event; item: MenuModelItem }];
+        'panel-close': [event: { originalEvent: Event; item: MenuModelItem }];
+    }>();
 
     const menuId = useId();
     const root = ref<HTMLElement | null>(null);
@@ -22,12 +34,30 @@
     const panelId = (index: number) => `${menuId}_${index}`;
     const headerId = (index: number) => `${panelId(index)}_header`;
     const contentId = (index: number) => `${panelId(index)}_content`;
-    const isItemActive = (item: MenuModelItem) => (props.multiple ? activeItems.value.includes(item) : activeItem.value === item);
+    // PrimeVue returns the expandedKeys entry as it is, so an unlisted key is `undefined`, not `false`.
+    function isItemActive(item: MenuModelItem): boolean | undefined {
+        if (props.expandedKeys) return item.key === undefined ? undefined : props.expandedKeys[item.key];
+        return props.multiple ? activeItems.value.includes(item) : activeItem.value === item;
+    }
 
-    function changeActiveItem(item: MenuModelItem): void {
+    function changeExpandedKeys({ item, expanded = false }: { item: MenuModelItem; expanded?: boolean }): void {
+        if (!props.expandedKeys) return;
+        const keys = { ...props.expandedKeys };
+        if (item.key !== undefined) {
+            if (expanded) keys[item.key] = true;
+            else delete keys[item.key];
+        }
+        emit('update:expandedKeys', keys);
+    }
+
+    function changeActiveItem(event: Event, item: MenuModelItem): void {
         if (item.disabled) return;
+        const active = isItemActive(item);
         activeItem.value = activeItem.value === item ? null : item;
         if (props.multiple) activeItems.value = activeItems.value.includes(item) ? activeItems.value.filter((i) => i !== item) : [...activeItems.value, item];
+        changeExpandedKeys({ item, expanded: !active });
+        if (active) emit('panel-close', { originalEvent: event, item });
+        else emit('panel-open', { originalEvent: event, item });
     }
 
     function onHeaderClick(event: MouseEvent, item: MenuModelItem): void {
@@ -36,8 +66,14 @@
             return;
         }
         runCommand(item, event);
-        changeActiveItem(item);
+        changeActiveItem(event, item);
         (event.currentTarget as HTMLElement).focus();
+    }
+
+    // Headers are native buttons where PrimeVue's are `div role="button"`; onHeaderKeyDown clicks on the Space
+    // keydown, so the keyup must not let the button click itself a second time.
+    function onHeaderKeyUp(event: KeyboardEvent): void {
+        if (event.code === 'Space') event.preventDefault();
     }
 
     const PANEL = '[data-slot=panel-menu-panel]';
@@ -118,6 +154,7 @@
                     :id="headerId(index)"
                     type="button"
                     :aria-expanded="isItemActive(item)"
+                    :tabindex="item.disabled ? -1 : props.tabindex"
                     :aria-controls="contentId(index)"
                     :aria-disabled="item.disabled || undefined"
                     :disabled="item.disabled"
@@ -127,6 +164,7 @@
                     data-slot="panel-menu-header"
                     @click="onHeaderClick($event, item)"
                     @keydown="onHeaderKeyDown"
+                    @keyup="onHeaderKeyUp"
                 >
                     <MenuItemContent :item="item" label-only />
                     <IconAngleDown v-if="isItemActive(item)" class="size-4 shrink-0" />
@@ -136,16 +174,18 @@
                     v-else
                     :id="headerId(index)"
                     :item="item"
+                    :tabindex="item.disabled ? -1 : props.tabindex"
                     :data-active="isItemActive(item)"
                     :data-disabled="!!item.disabled"
                     :class="headerClass"
                     data-slot="panel-menu-header"
                     @click="onHeaderClick($event, item)"
                     @keydown="onHeaderKeyDown"
+                    @keyup="onHeaderKeyUp"
                 />
                 <!-- v-show, as in PrimeVue, so a closed panel keeps the groups open inside it. -->
                 <div v-if="item.items" v-show="isItemActive(item)" :id="contentId(index)" role="region" :aria-labelledby="headerId(index)" class="border-t border-border p-1" data-slot="panel-menu-content">
-                    <PanelMenuList :panel-id="panelId(index)" :items="item.items" @header-focus="onTreeHeaderFocus" />
+                    <PanelMenuList :panel-id="panelId(index)" :items="item.items" :expanded-keys="props.expandedKeys" @item-toggle="changeExpandedKeys" @header-focus="onTreeHeaderFocus" />
                 </div>
             </div>
         </template>

@@ -1,14 +1,15 @@
 <script setup lang="ts">
-    import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
+    import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
     import PanelMenuSub from './PanelMenuSub.vue';
     import { isVisible, type MenuModelItem } from './model';
     import { createProcessedItems, isPrintableCharacter, type PanelHeaderFocusEvent, type ProcessedMenuItem } from './processed';
 
     // The tree inside one PrimeVue PanelMenu panel (panelmenu/index.mjs, PanelMenuList), ported as is: not a tab
     // stop itself (the panel header's ArrowDown enters it), driven through aria-activedescendant, one open group per
-    // level, and keys past either end handing focus back to the panel headers.
-    const props = defineProps<{ panelId: string; items: MenuModelItem[] }>();
-    const emit = defineEmits<{ headerFocus: [event: PanelHeaderFocusEvent] }>();
+    // level, and keys past either end handing focus back to the panel headers. Under `expandedKeys` the open
+    // groups come from the keys and a click asks for new ones (itemToggle) instead of opening anything.
+    const props = withDefaults(defineProps<{ panelId: string; items: MenuModelItem[]; expandedKeys?: Record<string, boolean> | null }>(), { expandedKeys: null });
+    const emit = defineEmits<{ headerFocus: [event: PanelHeaderFocusEvent]; itemToggle: [event: { item: MenuModelItem; expanded: boolean }] }>();
 
     const treeRef = ref<InstanceType<typeof PanelMenuSub> | null>(null);
     const tree = () => (treeRef.value?.$el as HTMLElement | undefined) ?? null;
@@ -178,14 +179,44 @@
     // One open group per level: opening an item closes its siblings (a clicked leaf is recorded too, as in PrimeVue).
     function onItemToggle(event: { processedItem: ProcessedMenuItem; expanded: boolean }): void {
         const { processedItem, expanded } = event;
-        const path = activeItemPath.value.filter((p) => p.parentKey !== processedItem.parentKey);
-        activeItemPath.value = expanded ? [...path, processedItem] : path;
+        if (props.expandedKeys) {
+            emit('itemToggle', { item: processedItem.item, expanded });
+        } else {
+            const path = activeItemPath.value.filter((p) => p.parentKey !== processedItem.parentKey);
+            activeItemPath.value = expanded ? [...path, processedItem] : path;
+        }
         focusedItem.value = processedItem;
         tree()?.focus();
     }
 
     function onItemMouseMove(event: { processedItem: ProcessedMenuItem }): void {
         if (focused.value) focusedItem.value = event.processedItem;
+    }
+
+    function findProcessedItemByItemKey(key: string, items: ProcessedMenuItem[] = processedItems.value): ProcessedMenuItem | undefined {
+        for (const p of items) {
+            if (p.item.key === key) return p;
+            const matched = findProcessedItemByItemKey(key, p.items);
+            if (matched) return matched;
+        }
+        return undefined;
+    }
+
+    // PrimeVue rebuilds the open path from the keys when it is created and whenever a new keys object arrives.
+    watch(
+        () => props.expandedKeys,
+        (keys) => {
+            activeItemPath.value = Object.entries(keys ?? {}).flatMap(([key, value]) => {
+                const p = value ? findProcessedItemByItemKey(key) : undefined;
+                return p ? [p] : [];
+            });
+        },
+        { immediate: true }
+    );
+
+    // The items are native buttons; should one hold focus, its Space keyup must not click it after onKeyDown has.
+    function onKeyUp(event: KeyboardEvent): void {
+        if (event.code === 'Space') event.preventDefault();
     }
 
     onBeforeUnmount(() => clearTimeout(searchTimeout));
@@ -196,7 +227,7 @@
         :id="`${props.panelId}_list`"
         ref="treeRef"
         role="tree"
-        tabindex="-1"
+        :tabindex="-1"
         :aria-activedescendant="focused ? (focusedItemId ?? undefined) : undefined"
         :panel-id="props.panelId"
         :focused-item-id="focused ? focusedItemId : null"
@@ -206,6 +237,7 @@
         @focus="onFocus"
         @blur="onBlur"
         @keydown="onKeyDown"
+        @keyup="onKeyUp"
         @item-toggle="onItemToggle"
         @item-mousemove="onItemMouseMove"
     />

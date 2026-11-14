@@ -7,7 +7,12 @@
 
     // One level of PrimeVue's PanelMenuSub. It only renders and reports; PanelMenuList owns the open path and focus.
     defineOptions({ name: 'PanelMenuSub' });
-    const props = withDefaults(defineProps<{ panelId: string; focusedItemId?: string | null; items: ProcessedMenuItem[]; level: number; activeItemPath: ProcessedMenuItem[] }>(), { focusedItemId: null });
+    // `tabindex` defaults to -1 as PrimeVue's does, so nested groups render tabindex="-1": focusable by a click on
+    // their padding, never a Tab stop.
+    const props = withDefaults(defineProps<{ panelId: string; focusedItemId?: string | null; items: ProcessedMenuItem[]; level: number; activeItemPath: ProcessedMenuItem[]; tabindex?: number }>(), {
+        focusedItemId: null,
+        tabindex: -1
+    });
     const emit = defineEmits<{ itemToggle: [event: { processedItem: ProcessedMenuItem; expanded: boolean }]; itemMousemove: [event: { originalEvent: Event; processedItem: ProcessedMenuItem }] }>();
 
     const itemId = (p: ProcessedMenuItem) => `${props.panelId}_${p.key}`;
@@ -31,7 +36,7 @@
 </script>
 
 <template>
-    <ul class="flex flex-col gap-0.5 pl-4 outline-none" :data-slot="props.level === 0 ? 'panel-menu-tree' : 'panel-menu-group'">
+    <ul :tabindex="props.tabindex" class="flex flex-col gap-0.5 pl-4 outline-none" :data-slot="props.level === 0 ? 'panel-menu-tree' : 'panel-menu-group'">
         <template v-for="(p, index) in props.items" :key="itemId(p)">
             <!-- The treeitem is the active descendant; its aria-label keeps its name to its own label, not its subtree. -->
             <li

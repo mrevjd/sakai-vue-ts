@@ -2,6 +2,8 @@ import type { Component } from 'vue';
 
 // One item shape for every menu, the same fields PrimeVue's MenuItem carried, with the icon as a component.
 export interface MenuModelItem {
+    // PanelMenu's expandedKeys refer to items by this key.
+    key?: string;
     label?: string;
     icon?: Component;
     command?: (event: { originalEvent: Event; item: MenuModelItem }) => void;
