@@ -1,0 +1,91 @@
+// Ports of the @primeuix/utils pieces PrimeVue's popup overlays position and stack themselves with, so a
+// component ported from PrimeVue opens where and above what the original did.
+
+function hiddenElementDimensions(element: HTMLElement): { width: number; height: number } {
+    const { visibility, display } = element.style;
+    const rect = element.getBoundingClientRect();
+    element.style.visibility = 'hidden';
+    element.style.display = 'block';
+    const dimensions = { width: rect.width || element.offsetWidth, height: rect.height || element.offsetHeight };
+    element.style.display = display;
+    element.style.visibility = visibility;
+    return dimensions;
+}
+
+function viewport(): { width: number; height: number } {
+    const root = document.documentElement;
+    return { width: window.innerWidth || root.clientWidth || document.body.clientWidth, height: window.innerHeight || root.clientHeight || document.body.clientHeight };
+}
+
+const windowScrollTop = () => (window.pageYOffset || document.documentElement.scrollTop) - (document.documentElement.clientTop || 0);
+const windowScrollLeft = () => (window.pageXOffset || document.documentElement.scrollLeft) - (document.documentElement.clientLeft || 0);
+
+// PrimeVue reads the gutter from its theme's `--p-anchor-gutter` variable; this template defines none unless a
+// stylesheet sets it, and then PrimeVue's own fallbacks apply.
+function anchorGutter(): string {
+    return getComputedStyle(document.documentElement).getPropertyValue('--p-anchor-gutter').trim();
+}
+
+// @primeuix/utils absolutePosition: under the target with left edges aligned; above it when there is no room
+// below; right edges aligned when there is no room to the right.
+export function absolutePosition(element: HTMLElement, target: HTMLElement, gutter = true): void {
+    const dimensions = element.offsetParent ? { width: element.offsetWidth, height: element.offsetHeight } : hiddenElementDimensions(element);
+    const targetOffset = target.getBoundingClientRect();
+    const scrollTop = windowScrollTop();
+    const scrollLeft = windowScrollLeft();
+    const view = viewport();
+    let top: number;
+    let origin = 'top';
+
+    if (targetOffset.top + target.offsetHeight + dimensions.height > view.height) {
+        top = targetOffset.top + scrollTop - dimensions.height;
+        origin = 'bottom';
+        if (top < 0) top = scrollTop;
+    } else {
+        top = target.offsetHeight + targetOffset.top + scrollTop;
+    }
+
+    const left = targetOffset.left + dimensions.width > view.width ? Math.max(0, targetOffset.left + scrollLeft + target.offsetWidth - dimensions.width) : targetOffset.left + scrollLeft;
+
+    if (getComputedStyle(element).direction === 'rtl') element.style.insetInlineEnd = `${left}px`;
+    else element.style.insetInlineStart = `${left}px`;
+    element.style.top = `${top}px`;
+    element.style.transformOrigin = origin;
+    if (gutter) element.style.marginTop = origin === 'bottom' ? `calc(${anchorGutter() || '2px'} * -1)` : anchorGutter();
+}
+
+export function getOuterWidth(element: Element | null | undefined): number {
+    return element instanceof HTMLElement ? element.offsetWidth : 0;
+}
+
+// @primeuix/utils ZIndex: each overlay takes one more than the last one opened (plus the base when the last was
+// of another kind), and gives its value back on clear.
+export function createZIndex() {
+    let stack: { key: string; value: number }[] = [];
+
+    function last(key: string, base = 0): { key: string; value: number } {
+        return stack[stack.length - 1] ?? { key, value: base };
+    }
+
+    return {
+        set(key: string, element: HTMLElement | null | undefined, base: number): void {
+            if (!element) return;
+            const previous = last(key, base);
+            const value = previous.value + (previous.key === key ? 0 : base) + 1;
+            stack.push({ key, value });
+            element.style.zIndex = String(value);
+        },
+        clear(element: HTMLElement | null | undefined): void {
+            if (!element) return;
+            const value = parseInt(element.style.zIndex, 10) || 0;
+            stack = stack.filter((entry) => entry.value !== value);
+            element.style.zIndex = '';
+        }
+    };
+}
+
+// One stack for the app, as PrimeVue's ZIndex is a module singleton.
+export const ZIndex = createZIndex();
+
+// PrimeVue's default `$primevue.config.zIndex.menu`.
+export const MENU_Z_INDEX = 1000;

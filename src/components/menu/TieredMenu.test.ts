@@ -1,10 +1,13 @@
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { tracked, unmountTracked } from '@/test/tracked';
 import { withoutTouch } from '@/test/touch';
 import TieredMenu from './TieredMenu.vue';
 import type { MenuModelItem } from './model';
 
 afterEach(() => {
+    unmountTracked();
     document.body.innerHTML = '';
 });
 
@@ -26,7 +29,7 @@ function model(command = vi.fn()): MenuModelItem[] {
 }
 
 function setup(items: MenuModelItem[] = model()) {
-    return mount(TieredMenu, { props: { model: items }, attachTo: document.body });
+    return tracked(mount(TieredMenu, { props: { model: items }, attachTo: document.body }));
 }
 
 function item(wrapper: VueWrapper, label: string) {
@@ -70,7 +73,7 @@ describe('TieredMenu', () => {
         it('opens nothing on bare hover or on focus before the first click', async () => {
             const wrapper = setup();
             for (const label of ['Customers', 'Orders', 'Shipments']) await item(wrapper, label).trigger('mouseenter');
-            await wrapper.get('[data-slot=tiered-menu]').trigger('focus');
+            await wrapper.get('[role=menubar]').trigger('focus');
             expect(openSubmenus(wrapper)).toEqual([]);
             expect(wrapper.findAll('[aria-expanded=true]')).toHaveLength(0);
         });
@@ -164,7 +167,7 @@ describe('TieredMenu', () => {
     describe('keyboard (B31)', () => {
         async function focused() {
             const wrapper = setup();
-            const menubar = wrapper.get('[data-slot=tiered-menu]');
+            const menubar = wrapper.get('[role=menubar]');
             (menubar.element as HTMLElement).focus();
             await wrapper.vm.$nextTick();
             return { wrapper, menubar, press: (code: string, key = code, init: KeyboardEventInit = {}) => menubar.trigger('keydown', { code, key, ...init }) };
@@ -216,7 +219,7 @@ describe('TieredMenu', () => {
         it('opens a group with Enter and Space, and runs a leaf with Enter, closing the path', async () => {
             const command = vi.fn();
             const wrapper = setup(model(command));
-            const menubar = wrapper.get('[data-slot=tiered-menu]');
+            const menubar = wrapper.get('[role=menubar]');
             (menubar.element as HTMLElement).focus();
             await menubar.trigger('keydown', { code: 'Enter', key: 'Enter' });
             expect(item(wrapper, 'Customers').attributes('aria-expanded')).toBe('true');
@@ -271,5 +274,60 @@ describe('TieredMenu', () => {
             expect(menubar.attributes('aria-activedescendant')).toBeUndefined();
             expect(wrapper.find('[data-focused=true]').exists()).toBe(false);
         });
+    });
+});
+
+describe('TieredMenu focus, listeners and nested lists (fix round 1)', () => {
+    it('focuses the menubar on its first item when a resize closes the path, as hide(event, true) does', async () => {
+        const wrapper = setup();
+        await item(wrapper, 'Orders').trigger('click');
+        const menubar = wrapper.get('[role=menubar]');
+        (menubar.element as HTMLElement).blur();
+        await nextTick();
+        expect(openSubmenus(wrapper)).toHaveLength(1);
+        await withoutTouch(async () => {
+            window.dispatchEvent(new Event('resize'));
+            await nextTick();
+        });
+        expect(openSubmenus(wrapper)).toEqual([]);
+        expect(document.activeElement).toBe(menubar.element);
+        expect(labelOf(wrapper, menubar.attributes('aria-activedescendant'))).toBe('Customers');
+    });
+
+    it('leaves no document click, window resize or media query listener behind after unmount', async () => {
+        const query = { matches: false, media: '', addEventListener: vi.fn(), removeEventListener: vi.fn() };
+        const original = window.matchMedia;
+        window.matchMedia = (() => query) as unknown as typeof window.matchMedia;
+        const documentAdd = vi.spyOn(document, 'addEventListener');
+        const documentRemove = vi.spyOn(document, 'removeEventListener');
+        const windowAdd = vi.spyOn(window, 'addEventListener');
+        const windowRemove = vi.spyOn(window, 'removeEventListener');
+        try {
+            const wrapper = setup();
+            await item(wrapper, 'Customers').trigger('click');
+            wrapper.unmount();
+            const pairs = [
+                [documentAdd, documentRemove],
+                [windowAdd, windowRemove]
+            ] as const;
+            for (const [add, remove] of pairs) {
+                for (const [type, listener] of add.mock.calls.filter(([type]) => type === 'click' || type === 'resize')) {
+                    expect(remove.mock.calls.some(([t, l]) => t === type && l === listener)).toBe(true);
+                }
+            }
+            expect(documentAdd.mock.calls.some(([type]) => type === 'click')).toBe(true);
+            expect(windowAdd.mock.calls.some(([type]) => type === 'resize')).toBe(true);
+            expect(query.addEventListener).toHaveBeenCalledTimes(1);
+            expect(query.removeEventListener).toHaveBeenCalledWith('change', query.addEventListener.mock.calls[0]![1]);
+        } finally {
+            window.matchMedia = original;
+            [documentAdd, documentRemove, windowAdd, windowRemove].forEach((spy) => spy.mockRestore());
+        }
+    });
+
+    it('renders tabindex 0 on a nested list, as PrimeVue TieredMenuSub defaults it', async () => {
+        const wrapper = setup();
+        await item(wrapper, 'Customers').trigger('click');
+        expect(wrapper.get('[data-slot=tiered-menu-submenu]').attributes('tabindex')).toBe('0');
     });
 });

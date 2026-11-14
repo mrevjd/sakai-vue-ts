@@ -7,7 +7,13 @@
 
     // One level of PrimeVue's TieredMenuSub. It only renders and reports; TieredMenu owns the open path and focus.
     defineOptions({ name: 'TieredMenuSub' });
-    const props = withDefaults(defineProps<{ menuId: string; focusedItemId?: string | null; items: ProcessedMenuItem[]; level: number; activeItemPath: ProcessedMenuItem[]; class?: string }>(), { focusedItemId: null, class: undefined });
+    // `tabindex` defaults to 0 as PrimeVue's does, and only the root list is passed one, so every open nested list
+    // renders tabindex="0" exactly as PrimeVue's do.
+    const props = withDefaults(defineProps<{ menuId: string; focusedItemId?: string | null; items: ProcessedMenuItem[]; level: number; activeItemPath: ProcessedMenuItem[]; tabindex?: number; class?: string }>(), {
+        focusedItemId: null,
+        tabindex: 0,
+        class: undefined
+    });
     const emit = defineEmits<{ itemClick: [event: ProcessedMenuItemEvent]; itemMouseenter: [event: ProcessedMenuItemEvent]; itemMousemove: [event: ProcessedMenuItemEvent] }>();
 
     const itemId = (p: ProcessedMenuItem) => `${props.menuId}_${p.key}`;
@@ -35,8 +41,9 @@
 
 <template>
     <ul
-        :class="cn('flex min-w-44 flex-col gap-0.5 rounded-lg border border-border bg-card p-1', props.level === 0 ? 'relative outline-none' : 'absolute top-0 left-full z-20 ml-1 shadow-md', props.class)"
-        :data-slot="props.level === 0 ? 'tiered-menu' : 'tiered-menu-submenu'"
+        :tabindex="props.tabindex"
+        :class="cn('flex flex-col gap-0.5', props.level === 0 ? 'relative outline-none' : 'absolute top-0 left-full z-20 ml-1 min-w-44 rounded-lg border border-border bg-card p-1 shadow-md', props.class)"
+        :data-slot="props.level === 0 ? 'tiered-menu-list' : 'tiered-menu-submenu'"
     >
         <template v-for="(p, index) in props.items" :key="itemId(p)">
             <li v-if="isVisible(p.item) && !p.item.separator" role="none" class="relative">

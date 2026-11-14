@@ -1,14 +1,34 @@
 <script setup lang="ts">
-    import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
-    import { isTouchDevice } from '@/composables/useHideOnScrollOrResize';
+    import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
+    import { isTouchDevice, useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
+    import { cn } from '@/lib/utils';
+    import { absolutePosition, getOuterWidth, MENU_Z_INDEX, ZIndex } from '@/utils/overlay';
     import TieredMenuSub from './TieredMenuSub.vue';
     import { isVisible, type MenuModelItem } from './model';
     import { createProcessedItems, findLastIndex, isPrintableCharacter, type ProcessedMenuItem, type ProcessedMenuItemEvent } from './processed';
 
-    // The inline TieredMenu of PrimeVue 4.5.5 (tieredmenu/index.mjs), state machine and keyboard model ported as is:
-    // a submenu opens only on a click or a key, after which hover moves the open path (`dirty`); a leaf click, an
+    // PrimeVue 4.5.5's TieredMenu (tieredmenu/index.mjs), props, events, state machine and keyboard model ported as
+    // is: a submenu opens only on a click or a key, after which hover moves the open path (`dirty`); a leaf click, an
     // outside click, Tab and a window resize close it; the list is one tab stop driven through aria-activedescendant.
-    const props = withDefaults(defineProps<{ model: MenuModelItem[]; breakpoint?: string; class?: string }>(), { breakpoint: '960px', class: undefined });
+    // With `popup` it is an overlay opened by `toggle(event)` on a ref, positioned under `event.currentTarget`.
+    defineOptions({ inheritAttrs: false });
+    const props = withDefaults(
+        defineProps<{
+            model: MenuModelItem[];
+            popup?: boolean;
+            appendTo?: string | HTMLElement;
+            breakpoint?: string;
+            autoZIndex?: boolean;
+            baseZIndex?: number;
+            disabled?: boolean;
+            tabindex?: number;
+            ariaLabelledby?: string;
+            ariaLabel?: string;
+            class?: string;
+        }>(),
+        { popup: false, appendTo: 'body', breakpoint: '960px', autoZIndex: true, baseZIndex: 0, disabled: false, tabindex: 0, ariaLabelledby: undefined, ariaLabel: undefined, class: undefined }
+    );
+    const emit = defineEmits<{ focus: [event: FocusEvent]; blur: [event: FocusEvent]; 'before-show': []; 'before-hide': []; hide: []; show: [] }>();
 
     // `level` is left unset by PrimeVue's ArrowLeft and ArrowRight, which its Escape handler then reads as "not root".
     interface FocusedItemInfo {
@@ -18,9 +38,14 @@
     }
 
     const menuId = useId();
+    const container = ref<HTMLElement | null>(null);
     const menubarRef = ref<InstanceType<typeof TieredMenuSub> | null>(null);
     const menubar = () => (menubarRef.value?.$el as HTMLElement | undefined) ?? null;
 
+    const visible = ref(!props.popup);
+    // The popup's anchor: the element whose event opened it.
+    const target = shallowRef<HTMLElement | null>(null);
+    let relatedTarget: HTMLElement | null = null;
     const focused = ref(false);
     const focusedItemInfo = ref<FocusedItemInfo>({ index: -1, level: 0, parentKey: '' });
     const activeItemPath = ref<ProcessedMenuItem[]>([]);
@@ -41,7 +66,11 @@
     const isSelected = (p: ProcessedMenuItem) => activeItemPath.value.some((a) => a.key === p.key);
     const isItemMatched = (p: ProcessedMenuItem) => isValidItem(p) && !!p.item.label?.toLocaleLowerCase().startsWith(searchValue.toLocaleLowerCase());
 
-    const focusMenubar = () => menubar()?.focus();
+    // @primeuix/utils focus: a no-op when the element already has focus, so no second focus event fires.
+    function focusElement(element: HTMLElement | null | undefined): void {
+        if (element && document.activeElement !== element) element.focus();
+    }
+    const focusMenubar = () => focusElement(menubar());
     const findFirstItemIndex = () => visibleItems.value.findIndex(isValidItem);
     const findLastItemIndex = () => findLastIndex(visibleItems.value, isValidItem);
     const findSelectedItemIndex = () => visibleItems.value.findIndex((p) => isValidItem(p) && isSelected(p));
@@ -70,22 +99,48 @@
         }
     }
 
-    function hide(): void {
+    function show(event: Event, isFocus?: boolean): void {
+        if (props.popup) {
+            emit('before-show');
+            visible.value = true;
+            target.value = event.currentTarget as HTMLElement | null;
+            relatedTarget = ((event as FocusEvent).relatedTarget as HTMLElement | null) || null;
+        }
+        if (isFocus) focusMenubar();
+    }
+
+    // `isFocus` sends focus back to the popup's anchor, or to the menubar inline (where there is no anchor).
+    function hide(_event?: Event, isFocus?: boolean): void {
+        if (props.popup) {
+            emit('before-hide');
+            visible.value = false;
+        }
         activeItemPath.value = [];
         focusedItemInfo.value = { index: -1, level: 0, parentKey: '' };
+        if (isFocus) focusElement(relatedTarget || target.value || menubar());
         dirty.value = false;
+        target.value = null;
     }
 
-    function onFocus(): void {
+    function toggle(event: Event): void {
+        if (visible.value) hide(event, true);
+        else show(event);
+    }
+
+    defineExpose({ toggle, show, hide });
+
+    function onFocus(event: FocusEvent): void {
         focused.value = true;
-        if (focusedItemInfo.value.index === -1) focusedItemInfo.value = { index: findFirstFocusedItemIndex(), level: 0, parentKey: '' };
+        if (!props.popup && focusedItemInfo.value.index === -1) focusedItemInfo.value = { index: findFirstFocusedItemIndex(), level: 0, parentKey: '' };
+        emit('focus', event);
     }
 
-    function onBlur(): void {
+    function onBlur(event: FocusEvent): void {
         focused.value = false;
         focusedItemInfo.value = { index: -1, level: 0, parentKey: '' };
         searchValue = '';
         dirty.value = false;
+        emit('blur', event);
     }
 
     function onItemChange(event: Pick<ProcessedMenuItemEvent, 'processedItem' | 'isFocus'>, type?: 'hover'): void {
@@ -114,7 +169,7 @@
             onItemChange(event);
         } else {
             const rootItem = root ? processedItem : activeItemPath.value.find((p) => p.parentKey === '');
-            hide();
+            hide(event.originalEvent);
             changeFocusedItemIndex(rootItem ? rootItem.index : -1);
             focusMenubar();
         }
@@ -137,6 +192,7 @@
         if (event.altKey) {
             const processedItem = visibleItems.value[focusedItemInfo.value.index];
             if (focusedItemInfo.value.index !== -1 && processedItem && !isGroup(processedItem)) onItemChange({ processedItem });
+            if (props.popup) hide(event, true);
         } else {
             changeFocusedItemIndex(focusedItemInfo.value.index !== -1 ? findPrevItemIndex(focusedItemInfo.value.index) : findLastFocusedItemIndex());
         }
@@ -171,16 +227,17 @@
             const id = focusedItemId.value;
             if (id) menubar()?.querySelector<HTMLElement>(`[id="${id}"]`)?.click();
             // Read after the click, which may have closed the path and moved focus to the root item.
-            if (!isGroup(visibleItems.value[focusedItemInfo.value.index])) focusedItemInfo.value.index = findFirstFocusedItemIndex();
+            if (!props.popup && !isGroup(visibleItems.value[focusedItemInfo.value.index])) focusedItemInfo.value.index = findFirstFocusedItemIndex();
         }
         event.preventDefault();
     }
 
     function onEscapeKey(event: KeyboardEvent): void {
-        if (focusedItemInfo.value.level !== 0) {
+        if (props.popup || focusedItemInfo.value.level !== 0) {
             const { parentKey } = focusedItemInfo.value;
-            hide();
+            hide(event, false);
             focusedItemInfo.value = { index: Number(parentKey.split('_')[0]), level: 0, parentKey: '' };
+            // PrimeVue then focuses `this.target`, which hide() has just cleared, so a popup's Escape moves no focus.
         }
         event.preventDefault();
     }
@@ -211,6 +268,10 @@
     }
 
     function onKeyDown(event: KeyboardEvent): void {
+        if (props.disabled) {
+            event.preventDefault();
+            return;
+        }
         switch (event.code) {
             case 'ArrowDown':
                 onArrowDownKey(event);
@@ -255,26 +316,68 @@
         }
     }
 
-    // Bound only while a path is open, as PrimeVue's inline menu does; the capture phase sees the click before any
-    // handler inside the page can stop it.
+    // The capture phase sees the click before any handler inside the page can stop it. A popup also ignores clicks
+    // on its anchor, whose own handler toggles it.
     function onOutsideClick(event: MouseEvent): void {
-        const container = menubar();
-        if (container && !container.contains(event.target as Node)) hide();
+        const clicked = event.target as Node;
+        const isOutsideContainer = !!container.value && !container.value.contains(clicked);
+        const isOutsideTarget = props.popup ? !(target.value && (target.value === clicked || target.value.contains(clicked))) : true;
+        if (isOutsideContainer && isOutsideTarget) hide();
     }
-    function onResize(): void {
-        if (!isTouchDevice()) hide();
+    const bindOutsideClickListener = () => document.addEventListener('click', onOutsideClick, true);
+    const unbindOutsideClickListener = () => document.removeEventListener('click', onOutsideClick, true);
+
+    function onResize(event: Event): void {
+        if (!isTouchDevice()) hide(event, true);
     }
-    function unbindPathListeners(): void {
-        document.removeEventListener('click', onOutsideClick, true);
-        window.removeEventListener('resize', onResize);
-    }
+
+    // Inline, the outside click and resize listeners live while a path is open.
     watch(activeItemPath, (path) => {
-        unbindPathListeners();
+        if (props.popup) return;
+        unbindOutsideClickListener();
+        window.removeEventListener('resize', onResize);
         if (path.length > 0) {
-            document.addEventListener('click', onOutsideClick, true);
+            bindOutsideClickListener();
             window.addEventListener('resize', onResize);
         }
     });
+
+    // A popup hides on a scroll of its anchor's scrollable ancestors and on a resize (not on touch), focusing the anchor.
+    useHideOnScrollOrResize(
+        target,
+        () => props.popup && visible.value,
+        () => hide(undefined, true)
+    );
+
+    // PrimeVue's overlay enter and leave hooks, run once the popup is in or out of the DOM.
+    let overlay: HTMLElement | null = null;
+    watch(
+        visible,
+        (isVisible) => {
+            if (!props.popup) return;
+            if (isVisible && container.value) {
+                overlay = container.value;
+                if (props.autoZIndex) ZIndex.set('menu', overlay, props.baseZIndex || MENU_Z_INDEX);
+                overlay.style.position = 'absolute';
+                overlay.style.top = '0';
+                if (target.value) {
+                    absolutePosition(overlay, target.value);
+                    if (getOuterWidth(target.value) > getOuterWidth(overlay)) overlay.style.minWidth = `${getOuterWidth(target.value)}px`;
+                }
+                focusMenubar();
+                scrollInView();
+                bindOutsideClickListener();
+                emit('show');
+            } else if (!isVisible) {
+                unbindOutsideClickListener();
+                emit('hide');
+                dirty.value = false;
+                if (props.autoZIndex) ZIndex.clear(overlay);
+                overlay = null;
+            }
+        },
+        { flush: 'post' }
+    );
 
     let query: MediaQueryList | undefined;
     const onQueryChange = () => {
@@ -286,31 +389,42 @@
         query.addEventListener('change', onQueryChange);
     });
     onBeforeUnmount(() => {
-        unbindPathListeners();
+        unbindOutsideClickListener();
+        window.removeEventListener('resize', onResize);
         query?.removeEventListener('change', onQueryChange);
         clearTimeout(searchTimeout);
+        if (props.autoZIndex) ZIndex.clear(overlay);
     });
 </script>
 
 <template>
-    <TieredMenuSub
-        :id="`${menuId}_list`"
-        ref="menubarRef"
-        :class="props.class"
-        role="menubar"
-        tabindex="0"
-        aria-orientation="vertical"
-        :aria-activedescendant="focused ? (focusedItemId ?? undefined) : undefined"
-        :menu-id="menuId"
-        :focused-item-id="focused ? focusedItemId : null"
-        :items="processedItems"
-        :level="0"
-        :active-item-path="activeItemPath"
-        @focus="onFocus"
-        @blur="onBlur"
-        @keydown="onKeyDown"
-        @item-click="onItemClick"
-        @item-mouseenter="onItemMouseEnter"
-        @item-mousemove="onItemMouseMove"
-    />
+    <!-- PrimeVue's Portal: a popup moves to `appendTo` ('body' by default); 'self' and the inline menu stay in place. -->
+    <Teleport :to="props.appendTo === 'self' ? 'body' : props.appendTo" :disabled="!props.popup || props.appendTo === 'self'">
+        <div v-if="visible" :id="menuId" ref="container" v-bind="$attrs" :class="cn('min-w-44 rounded-lg border border-border bg-card p-1', props.popup && 'shadow-md', props.class)" data-slot="tiered-menu">
+            <div v-if="$slots.start" data-slot="tiered-menu-start"><slot name="start" /></div>
+            <TieredMenuSub
+                :id="`${menuId}_list`"
+                ref="menubarRef"
+                role="menubar"
+                :tabindex="props.disabled ? -1 : props.tabindex"
+                :aria-label="props.ariaLabel"
+                :aria-labelledby="props.ariaLabelledby"
+                :aria-disabled="props.disabled || undefined"
+                aria-orientation="vertical"
+                :aria-activedescendant="focused ? (focusedItemId ?? undefined) : undefined"
+                :menu-id="menuId"
+                :focused-item-id="focused ? focusedItemId : null"
+                :items="processedItems"
+                :level="0"
+                :active-item-path="activeItemPath"
+                @focus="onFocus"
+                @blur="onBlur"
+                @keydown="onKeyDown"
+                @item-click="onItemClick"
+                @item-mouseenter="onItemMouseEnter"
+                @item-mousemove="onItemMouseMove"
+            />
+            <div v-if="$slots.end" data-slot="tiered-menu-end"><slot name="end" /></div>
+        </div>
+    </Teleport>
 </template>
