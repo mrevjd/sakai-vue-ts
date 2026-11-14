@@ -69,4 +69,99 @@ describe('MenuList', () => {
         expect(command).toHaveBeenCalledTimes(1);
         wrapper.unmount();
     });
+
+    describe('inline keyboard (B31)', () => {
+        function setup(command = vi.fn()) {
+            const model: MenuModelItem[] = [
+                {
+                    label: 'Customers',
+                    items: [
+                        { label: 'New', command },
+                        { label: 'Edit', disabled: true }
+                    ]
+                },
+                { separator: true },
+                { label: 'Quit', command },
+                { label: 'Logout' }
+            ];
+            const wrapper = mount(MenuList, { props: { model }, attachTo: document.body });
+            const list = wrapper.get('[data-slot=menu-list]');
+            const active = () => {
+                const id = list.attributes('aria-activedescendant');
+                return id ? wrapper.get(`[id="${id}"]`).text() : undefined;
+            };
+            const press = (code: string, key = code) => list.trigger('keydown', { code, key });
+            return { wrapper, list, active, press, command };
+        }
+
+        it('is one tab stop whose active descendant starts on the first item when focused', async () => {
+            const { wrapper, list, active } = setup();
+            expect(list.attributes('tabindex')).toBe('0');
+            expect(wrapper.findAll('[role=menuitem]').every((i) => i.attributes('tabindex') === '-1')).toBe(true);
+            expect(list.attributes('aria-activedescendant')).toBeUndefined();
+            (list.element as HTMLElement).focus();
+            await nextTick();
+            expect(active()).toBe('New');
+            expect(wrapper.get('[data-focused=true]').text()).toBe('New');
+            wrapper.unmount();
+        });
+
+        it('moves with ArrowDown, ArrowUp, Home and End without wrapping, skipping disabled items', async () => {
+            const { wrapper, list, active, press } = setup();
+            (list.element as HTMLElement).focus();
+            await press('ArrowDown');
+            expect(active()).toBe('Quit');
+            await press('ArrowUp');
+            expect(active()).toBe('New');
+            await press('ArrowUp');
+            expect(active()).toBe('New');
+            await press('End');
+            expect(active()).toBe('Logout');
+            await press('ArrowDown');
+            expect(active()).toBe('Logout');
+            await press('Home');
+            expect(active()).toBe('New');
+            wrapper.unmount();
+        });
+
+        it('runs the focused item with Enter and Space', async () => {
+            const { wrapper, list, press, command } = setup();
+            (list.element as HTMLElement).focus();
+            await press('Enter');
+            expect(command).toHaveBeenCalledTimes(1);
+            await press('ArrowDown');
+            await press('Space', ' ');
+            expect(command).toHaveBeenCalledTimes(2);
+            expect(command).toHaveBeenLastCalledWith(expect.objectContaining({ item: expect.objectContaining({ label: 'Quit' }) }));
+            wrapper.unmount();
+        });
+
+        it('follows the pointer while focused and drops the focused item on blur', async () => {
+            const { wrapper, list, active } = setup();
+            (list.element as HTMLElement).focus();
+            await wrapper
+                .findAll('[role=menuitem]')
+                .find((i) => i.text() === 'Logout')!
+                .trigger('mousemove');
+            expect(active()).toBe('Logout');
+            (list.element as HTMLElement).blur();
+            await nextTick();
+            expect(list.attributes('aria-activedescendant')).toBeUndefined();
+            expect(wrapper.find('[data-focused=true]').exists()).toBe(false);
+            wrapper.unmount();
+        });
+
+        it('marks a clicked item as focused until a click outside the menu', async () => {
+            const { wrapper } = setup();
+            await wrapper
+                .findAll('[role=menuitem]')
+                .find((i) => i.text() === 'Quit')!
+                .trigger('click');
+            expect(wrapper.get('[data-focused=true]').text()).toBe('Quit');
+            document.body.click();
+            await nextTick();
+            expect(wrapper.find('[data-focused=true]').exists()).toBe(false);
+            wrapper.unmount();
+        });
+    });
 });
