@@ -21,7 +21,7 @@
     import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { Slider } from '@/components/ui/slider';
     import { Switch } from '@/components/ui/switch';
-    import { Textarea } from '@/components/ui/textarea';
+    import Textarea from '@/components/Textarea.vue';
     import { IconClock, IconSearch, IconStar, IconUser } from '@/components/icons';
     import { CountryService } from '@/service/CountryService';
     import { NodeService } from '@/service/NodeService';
@@ -145,7 +145,7 @@
                 </FloatLabel>
 
                 <div class="font-semibold text-xl">Textarea</div>
-                <Textarea v-model="inputValue" placeholder="Your Message" rows="3" class="w-full" />
+                <Textarea v-model="inputValue" placeholder="Your Message" auto-resize rows="3" class="w-full" />
 
                 <div class="font-semibold text-xl">AutoComplete</div>
                 <AutoComplete v-model="selectedAutoValue" :suggestions="autoFilteredValue" option-label="name" placeholder="Search" dropdown multiple display="chip" @complete="searchCountry($event)" />

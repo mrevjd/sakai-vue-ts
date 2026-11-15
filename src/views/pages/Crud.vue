@@ -11,7 +11,7 @@
     import { NumberField, NumberFieldContent, NumberFieldInput } from '@/components/ui/number-field';
     import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
     import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-    import { Textarea } from '@/components/ui/textarea';
+    import Textarea from '@/components/Textarea.vue';
     import { IconCheck, IconExclamationTriangle, IconPencil, IconPlus, IconSearch, IconTimes, IconTrash, IconUpload } from '@/components/icons';
     import { useToast } from '@/composables/useToast';
     import { ProductService } from '@/service/ProductService';
