@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import { onMounted, ref } from 'vue';
+    import { onMounted, ref, watch } from 'vue';
     import AutoComplete from '@/components/AutoComplete.vue';
     import ColorPicker from '@/components/ColorPicker.vue';
     import DatePicker from '@/components/DatePicker.vue';
@@ -27,6 +27,7 @@
     import { CountryService } from '@/service/CountryService';
     import { NodeService } from '@/service/NodeService';
     import type { Country } from '@/service/types';
+    import { sliderHandle } from '@/utils/sliderHandle';
 
     const floatValue = ref<string>('');
     const inputValue = ref<string>('');
@@ -36,7 +37,11 @@
     const calendarValue = ref<Date | null>(null);
     const inputNumberValue = ref<number | null>(null);
     const maskValue = ref<string>('');
-    const sliderValue = ref<number[]>([50]);
+    // The original binds one value to the text field (v-model.number) and the slider: the field keeps what was typed,
+    // a number or the text when it is none, and the handle is placed from it.
+    const sliderValue = ref<number | string>(50);
+    const sliderPosition = ref<number[]>([50]);
+    watch(sliderValue, (raw) => (sliderPosition.value = sliderHandle(raw, sliderPosition.value)));
     const rangeValue = ref<number[]>([20, 80]);
     const ratingValue = ref<number | null>(null);
     const colorValue = ref<string>('#1976D2');
@@ -105,11 +110,8 @@
         checkboxValue.value = checked === true ? [...without, city] : without;
     }
 
-    // The text field and the slider share one value. v-model.number would write '' into the number
-    // array the moment the field is cleared, so only a finite number reaches the slider.
-    function setSlider(raw: string | number): void {
-        const next = Number(raw);
-        if (raw !== '' && Number.isFinite(next)) sliderValue.value = [next];
+    function onSlide(value: number[] | undefined): void {
+        if (value?.[0] !== undefined) sliderValue.value = value[0];
     }
 
     // MultiSelect hands its slots unknown values, so the flag markup narrows them before reading code and name.
@@ -163,8 +165,8 @@
 
             <div class="card flex flex-col gap-4">
                 <div class="font-semibold text-xl">Slider</div>
-                <Input :model-value="sliderValue[0]" class="w-full" @update:model-value="setSlider" />
-                <Slider v-model="sliderValue" />
+                <Input v-model.number="sliderValue" class="w-full" />
+                <Slider :model-value="sliderPosition" @update:model-value="onSlide" />
 
                 <div class="font-semibold text-xl">Range</div>
                 <Slider v-model="rangeValue" :min="0" :max="100" />
