@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepEquals, optionLabel, optionValue, sameOption } from './optionAccess';
+import { deepEquals, optionDisabled, optionLabel, optionValue, sameOption } from './optionAccess';
 
 describe('deepEquals', () => {
     it('ignores field order but not array order', () => {
@@ -41,5 +41,20 @@ describe('optionLabel and optionValue', () => {
         expect(optionLabel(null)).toBe('');
         expect(optionValue({ code: 'RM' }, 'code')).toBe('RM');
         expect(optionValue('RM')).toBe('RM');
+    });
+});
+
+describe('function fields and optionDisabled (PrimeVue resolveFieldData)', () => {
+    it('reads labels and values through a function of the option', () => {
+        expect(optionLabel({ name: 'Rome' }, (option: { name: string }) => option.name.toUpperCase())).toBe('ROME');
+        expect(optionValue({ code: 'RM' }, (option: { code: string }) => option.code)).toBe('RM');
+    });
+
+    it('disables by a truthy field or function result, never by a string key on a primitive', () => {
+        expect(optionDisabled({ off: true }, 'off')).toBe(true);
+        expect(optionDisabled({ off: 0 }, 'off')).toBe(false);
+        expect(optionDisabled('list', 'off')).toBe(false);
+        expect(optionDisabled('list', (option: string) => option === 'list')).toBe(true);
+        expect(optionDisabled({ off: true })).toBe(false);
     });
 });

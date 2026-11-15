@@ -1,12 +1,22 @@
-// PrimeVue's optionLabel and optionValue contract: a key into the option object, or the option itself.
-export function optionLabel(option: unknown, key?: string): string {
-    if (key && option !== null && typeof option === 'object') return String((option as Record<string, unknown>)[key] ?? '');
-    return option === null || option === undefined ? '' : String(option);
-}
+// PrimeVue's optionLabel, optionValue and optionDisabled contract (resolveFieldData): a key into the option object, a
+// function of the option, or (no key) the option itself.
+export type OptionField = string | ((option: any) => unknown); // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export function optionValue(option: unknown, key?: string): unknown {
+export function optionValue(option: unknown, key?: OptionField): unknown {
+    if (typeof key === 'function') return key(option);
     if (key && option !== null && typeof option === 'object') return (option as Record<string, unknown>)[key];
     return option;
+}
+
+export function optionLabel(option: unknown, key?: OptionField): string {
+    const label = typeof key === 'function' || (key && option !== null && typeof option === 'object') ? optionValue(option, key) : option;
+    return label === null || label === undefined ? '' : String(label);
+}
+
+// A string key on an option that is not an object reads nothing, so it never disables it.
+export function optionDisabled(option: unknown, key?: OptionField): boolean {
+    if (typeof key === 'function') return !!key(option);
+    return !!key && option !== null && typeof option === 'object' && !!(option as Record<string, unknown>)[key];
 }
 
 // Structural equality for demo-service records (PrimeVue compared options and `in` filters deeply): field order
@@ -23,7 +33,7 @@ export function deepEquals(a: unknown, b: unknown): boolean {
     return keys.length === Object.keys(right).length && keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && deepEquals(left[key], right[key]));
 }
 
-export function sameOption(a: unknown, b: unknown, key?: string): boolean {
+export function sameOption(a: unknown, b: unknown, key?: OptionField): boolean {
     if (key) return optionValue(a, key) === optionValue(b, key);
     return deepEquals(a, b);
 }

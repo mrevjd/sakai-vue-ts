@@ -69,14 +69,26 @@ describe('Knob', () => {
     });
 
     it('replaces every {value} in a string template, and takes a function template', () => {
-        expect(mount(Knob, { props: { modelValue: 30, valueTemplate: '{value} of {value}' } }).get('[data-slot=knob-value]').text()).toBe('30 of 30');
-        expect(mount(Knob, { props: { modelValue: 30, valueTemplate: (value: number) => `${value * 2} pts` } }).get('[data-slot=knob-value]').text()).toBe('60 pts');
+        expect(
+            mount(Knob, { props: { modelValue: 30, valueTemplate: '{value} of {value}' } })
+                .get('[data-slot=knob-value]')
+                .text()
+        ).toBe('30 of 30');
+        expect(
+            mount(Knob, { props: { modelValue: 30, valueTemplate: (value: number) => `${value * 2} pts` } })
+                .get('[data-slot=knob-value]')
+                .text()
+        ).toBe('60 pts');
     });
 
     // PrimeVue's touchstart is non-passive and cancels the pan; the port's pointer drag needs touch-action none on
     // the dial, or a touch pan scrolls the page and cancels the pointer.
     it('keeps touch pans from scrolling the page while dragging the dial', () => {
-        expect(mount(Knob, { props: { modelValue: 0 } }).get('[role=slider]').classes()).toContain('touch-none');
+        expect(
+            mount(Knob, { props: { modelValue: 0 } })
+                .get('[role=slider]')
+                .classes()
+        ).toContain('touch-none');
     });
 
     it('sets the value from the pointer angle on press and drag, emitting change, until the pointer is released', () => {
