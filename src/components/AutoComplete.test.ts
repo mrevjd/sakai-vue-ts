@@ -9,8 +9,10 @@ beforeEach(() => {
     vi.useFakeTimers();
 });
 
+// Restoring spies here, not at the end of a test, so a failing assertion cannot leave one installed.
 afterEach(() => {
     unmountTracked();
+    vi.restoreAllMocks();
     vi.useRealTimers();
     document.body.innerHTML = '';
 });
@@ -221,7 +223,6 @@ describe('AutoComplete', () => {
             const reached = suggestions().find((option) => option.hasAttribute('data-highlighted'));
             expect(reached).toBeDefined();
             expect(scrolled.mock.contexts).toContain(reached);
-            scrolled.mockRestore();
         });
 
         it('marks the suggestions already chosen with the selected style', async () => {

@@ -10,8 +10,10 @@ const options = [
     { name: 'China', code: 'CN' }
 ];
 
+// Restoring spies here, not at the end of a test, so a failing assertion cannot leave one installed.
 afterEach(() => {
     unmountTracked();
+    vi.restoreAllMocks();
     document.body.innerHTML = '';
 });
 
@@ -194,7 +196,6 @@ describe('MultiSelect', () => {
             const reached = items().find((item) => item.hasAttribute('data-highlighted'));
             expect(reached).toBeDefined();
             expect(scrolled.mock.contexts).toContain(reached);
-            scrolled.mockRestore();
         });
     });
 });
