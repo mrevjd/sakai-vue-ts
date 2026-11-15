@@ -1,5 +1,8 @@
 // One import point for icons. Each export is named after the PrimeIcons glyph it replaces (pi-home
 // becomes IconHome) so a port is a rename, and a derived project adds an icon by adding one line.
+import { Star } from '@lucide/vue';
+import { h, type FunctionalComponent } from 'vue';
+
 export {
     AlignLeft as IconAlignLeft, // pi-align-left
     ChevronsDown as IconAngleDoubleDown, // pi-angle-double-down
@@ -97,9 +100,7 @@ export {
     LogOut as IconSignOut, // pi-sign-out
     ArrowUpDown as IconSort, // pi-sort (stands in for pi-sort-alt)
     LoaderCircle as IconSpinner, // pi-spinner
-    // pi-star-fill has no export of its own: give IconStar a fill-* class (StarRating uses fill-primary)
-    // so one glyph covers both the outline and the filled star.
-    Star as IconStar, // pi-star
+    Star as IconStar, // pi-star (StarRating fills it with a fill-* class)
     Sun as IconSun, // pi-sun
     Table as IconTable, // pi-table
     Tablet as IconTablet, // pi-tablet
@@ -117,3 +118,7 @@ export {
     Maximize as IconWindowMaximize, // pi-window-maximize
     Minimize as IconWindowMinimize // pi-window-minimize
 } from '@lucide/vue';
+
+// Data that names pi-star-fill (NodeService's Movies, Al Pacino and Robert De Niro) cannot add a fill class, so the
+// solid glyph is its own export for resolveIcon to find: the Lucide star filled with its stroke colour.
+export const IconStarFill: FunctionalComponent = (_props, { attrs }) => h(Star, { ...attrs, fill: 'currentColor' }); // pi-star-fill
