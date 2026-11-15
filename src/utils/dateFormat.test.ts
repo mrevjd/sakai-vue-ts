@@ -30,6 +30,11 @@ describe('formatDate', () => {
         expect(formatDate(date, "'it''s' yy")).toBe("it's 2020");
     });
 
+    // .NET ticks: 100 ns since 0001-01-01, offset by 621355968000000000 at the Unix epoch, in JS number arithmetic.
+    it('formats the ticks token as PrimeVue does', () => {
+        expect(formatDate(date, '!')).toBe(String(date.getTime() * 10000 + 621355968000000000));
+    });
+
     it('pads a two-digit year below 10', () => {
         expect(formatDate(new Date(2005, 0, 1), 'y')).toBe('05');
     });
@@ -99,6 +104,23 @@ describe('parseDate', () => {
         expect(ymd(parseDate('Day 06 05 2020', "'Day' dd mm yy"))).toEqual([2020, 5, 6]);
         expect(() => parseDate('Dag 06 05 2020', "'Day' dd mm yy")).toThrow();
         expect(ymd(parseDate(String(new Date(2020, 4, 6).getTime()), '@'))).toEqual([2020, 5, 6]);
+    });
+
+    it('reads ticks, a padded day of the year and doubled quotes', () => {
+        const date = new Date(2020, 4, 6);
+        expect(ymd(parseDate(formatDate(date, '!'), '!'))).toEqual([2020, 5, 6]);
+        expect(ymd(parseDate('2020 005', 'yy oo'))).toEqual([2020, 1, 5]);
+        expect(ymd(parseDate('2020 5', 'yy o'))).toEqual([2020, 1, 5]);
+        expect(ymd(parseDate("06'05", "dd''mm"))).toEqual([2026, 5, 6]);
+        expect(ymd(parseDate("it's 2020-05-06", "'it''s' yy-mm-dd"))).toEqual([2020, 5, 6]);
+        expect(() => parseDate('06"05', "dd''mm")).toThrow();
+    });
+
+    it('takes shortYearCutoff as a number (the cutoff itself) or a string (offset from this year)', () => {
+        expect(ymd(parseDate('5/6/50', 'm/d/y', 50))).toEqual([2050, 5, 6]);
+        expect(ymd(parseDate('5/6/51', 'm/d/y', 50))).toEqual([1951, 5, 6]);
+        expect(ymd(parseDate('5/6/46', 'm/d/y', '+20'))).toEqual([2046, 5, 6]);
+        expect(ymd(parseDate('5/6/47', 'm/d/y', '+20'))).toEqual([1947, 5, 6]);
     });
 
     it('round-trips with formatDate', () => {
