@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { all, click, mountDatePicker, openOverlay, overlay, slot, wait } from '@/test/datePicker';
+import { all, click, mountDatePicker, openOverlay, overlay, press, slot, wait } from '@/test/datePicker';
 import { fakeToday } from '@/test/today';
 import { withoutTouch } from '@/test/touch';
 import { unmountTracked } from '@/test/tracked';
@@ -72,6 +72,70 @@ describe('DatePicker overlay hides on scroll and resize (PrimeVue scroll handler
         await withoutTouch(() => window.dispatchEvent(new Event('resize')));
         await wait(20);
         expect(overlay()).toBeNull();
+    });
+
+    it('stays open when an element that does not hold the field scrolls', async () => {
+        mountInScroller();
+        const unrelated = document.createElement('div');
+        unrelated.style.overflow = 'auto';
+        document.body.appendChild(unrelated);
+        await openOverlay();
+        unrelated.dispatchEvent(new Event('scroll'));
+        await wait(20);
+        expect(overlay()).not.toBeNull();
+    });
+
+    // Every scroll listener put on the field's scrollable ancestor and every resize listener put on the window
+    // while open, the popover's own positioning listeners included, has to come off again.
+    function spyListeners(scroller: HTMLElement) {
+        const spies = {
+            scrollAdded: vi.spyOn(scroller, 'addEventListener'),
+            scrollRemoved: vi.spyOn(scroller, 'removeEventListener'),
+            resizeAdded: vi.spyOn(window, 'addEventListener'),
+            resizeRemoved: vi.spyOn(window, 'removeEventListener')
+        };
+        const of = (spy: { mock: { calls: unknown[][] } }, type: string) => spy.mock.calls.filter((call) => call[0] === type).map((call) => call[1]);
+        return {
+            added: () => ({ scroll: of(spies.scrollAdded, 'scroll'), resize: of(spies.resizeAdded, 'resize') }),
+            removed: () => ({ scroll: of(spies.scrollRemoved, 'scroll'), resize: of(spies.resizeRemoved, 'resize') })
+        };
+    }
+
+    async function expectAllRemoved(listeners: ReturnType<typeof spyListeners>): Promise<void> {
+        const { scroll, resize } = listeners.added();
+        expect(scroll.length).toBeGreaterThan(0);
+        expect(resize.length).toBeGreaterThan(0);
+        for (const handler of scroll) expect(listeners.removed().scroll).toContain(handler);
+        for (const handler of resize) expect(listeners.removed().resize).toContain(handler);
+    }
+
+    it('takes its scroll and resize listeners off when the overlay closes', async () => {
+        const scroller = mountInScroller();
+        const listeners = spyListeners(scroller);
+        await openOverlay();
+        press(slot('date-picker-input'), 'Escape');
+        await wait(20);
+        expect(overlay()).toBeNull();
+        await expectAllRemoved(listeners);
+        // Nothing left listening: a scroll after closing does not reopen or throw.
+        scroller.dispatchEvent(new Event('scroll'));
+        await wait(20);
+        expect(overlay()).toBeNull();
+    });
+
+    it('takes its scroll and resize listeners off when unmounted while open', async () => {
+        const scroller = document.createElement('div');
+        scroller.style.overflow = 'auto';
+        document.body.appendChild(scroller);
+        const host = document.createElement('div');
+        scroller.appendChild(host);
+        const listeners = spyListeners(scroller);
+        const wrapper = mountDatePicker({}, host);
+        await openOverlay();
+        expect(overlay()).not.toBeNull();
+        wrapper.unmount();
+        await wait(20);
+        await expectAllRemoved(listeners);
     });
 });
 
