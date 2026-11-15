@@ -54,6 +54,35 @@ export function absolutePosition(element: HTMLElement, target: HTMLElement, gutt
     if (gutter) element.style.marginTop = origin === 'bottom' ? `calc(${anchorGutter() || '2px'} * -1)` : anchorGutter();
 }
 
+// @primeuix/utils relativePosition, for an overlay left inside its component (appendTo 'self'): under the target,
+// or above it when there is no room below, and shifted left by what would cross the viewport's right edge.
+export function relativePosition(element: HTMLElement, target: HTMLElement, gutter = true): void {
+    const dimensions = element.offsetParent ? { width: element.offsetWidth, height: element.offsetHeight } : hiddenElementDimensions(element);
+    const targetHeight = target.offsetHeight;
+    const targetOffset = target.getBoundingClientRect();
+    const view = viewport();
+    let top: number;
+    let origin = 'top';
+
+    if (targetOffset.top + targetHeight + dimensions.height > view.height) {
+        top = -1 * dimensions.height;
+        origin = 'bottom';
+        if (targetOffset.top + top < 0) top = -1 * targetOffset.top;
+    } else {
+        top = targetHeight;
+    }
+
+    let left: number;
+    if (dimensions.width > view.width) left = targetOffset.left * -1;
+    else if (targetOffset.left + dimensions.width > view.width) left = (targetOffset.left + dimensions.width - view.width) * -1;
+    else left = 0;
+
+    element.style.top = `${top}px`;
+    element.style.insetInlineStart = `${left}px`;
+    element.style.transformOrigin = origin;
+    if (gutter) element.style.marginTop = origin === 'bottom' ? `calc(${anchorGutter() || '2px'} * -1)` : anchorGutter();
+}
+
 // PrimeVue ContextMenu's position(): one pixel right of and below the pointer's page position, flipped to the
 // left or above it when the menu would cross the viewport edge, and never past the scrolled top left corner.
 export function pointerPosition(element: HTMLElement, pageX: number, pageY: number): void {
@@ -106,6 +135,9 @@ export const ZIndex = createZIndex();
 
 // PrimeVue's default `$primevue.config.zIndex.menu`.
 export const MENU_Z_INDEX = 1000;
+
+// PrimeVue's default `$primevue.config.zIndex.overlay`.
+export const OVERLAY_Z_INDEX = 1000;
 
 // primevue/utils blockBodyScroll and unblockBodyScroll: the body gets the p-overflow-hidden class (overflow hidden and
 // a right padding of --p-scrollbar-width, both important, in assets/layout/_utils.scss) so the page stops scrolling

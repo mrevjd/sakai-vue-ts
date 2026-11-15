@@ -179,7 +179,7 @@
                     </div>
                     <div class="flex flex-col gap-4 w-1/2">
                         <div class="font-semibold text-xl">ColorPicker</div>
-                        <ColorPicker v-model="colorValue" />
+                        <ColorPicker v-model="colorValue" style="width: 2rem" />
                     </div>
                 </div>
 

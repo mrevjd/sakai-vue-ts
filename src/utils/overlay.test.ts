@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { absolutePosition, blockBodyScroll, createZIndex, pointerPosition, unblockBodyScroll } from './overlay';
+import { absolutePosition, blockBodyScroll, createZIndex, pointerPosition, relativePosition, unblockBodyScroll } from './overlay';
 
 function box(element: HTMLElement, rect: { top: number; left: number; width: number; height: number }): void {
     Object.defineProperty(element, 'offsetWidth', { configurable: true, value: rect.width });
@@ -33,6 +33,26 @@ describe('absolutePosition', () => {
         expect(overlay.style.top).toBe('550px');
         expect(overlay.style.insetInlineStart).toBe('780px');
         expect(overlay.style.transformOrigin).toBe('bottom');
+    });
+});
+
+describe('relativePosition', () => {
+    it('puts the overlay under the target, at its own left edge', () => {
+        const target = document.createElement('input');
+        const overlay = document.createElement('div');
+        box(target, { top: 100, left: 50, width: 24, height: 24 });
+        box(overlay, { top: 0, left: 0, width: 193, height: 166 });
+        relativePosition(overlay, target);
+        expect([overlay.style.top, overlay.style.insetInlineStart, overlay.style.transformOrigin]).toEqual(['24px', '0px', 'top']);
+    });
+
+    it('flips above the target when there is no room below, and shifts left by what crosses the right edge', () => {
+        const target = document.createElement('input');
+        const overlay = document.createElement('div');
+        box(target, { top: 700, left: 900, width: 24, height: 24 });
+        box(overlay, { top: 0, left: 0, width: 193, height: 166 });
+        relativePosition(overlay, target);
+        expect([overlay.style.top, overlay.style.insetInlineStart, overlay.style.transformOrigin]).toEqual(['-166px', '-69px', 'bottom']);
     });
 });
 
