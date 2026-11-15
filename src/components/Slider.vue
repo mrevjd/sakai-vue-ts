@@ -39,8 +39,7 @@
         () => props.modelValue,
         () => props.defaultValue,
         (next) => emit('update:modelValue', next as number | number[]),
-        (next) => emit('value-change', next as number | number[]),
-        null
+        (next) => emit('value-change', next as number | number[])
     );
 
     const root = ref<HTMLElement | null>(null);

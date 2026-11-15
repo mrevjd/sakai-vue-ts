@@ -50,7 +50,7 @@
             readonly?: boolean;
             placeholder?: string;
             inputId?: string;
-            inputClass?: string;
+            inputClass?: string | Record<string, boolean>;
             inputStyle?: Record<string, string | number>;
             ariaLabelledby?: string;
             ariaLabel?: string;
@@ -75,8 +75,7 @@
         () => props.modelValue,
         () => props.defaultValue,
         (next) => emit('update:modelValue', next),
-        (next) => emit('value-change', next),
-        null
+        (next) => emit('value-change', next)
     );
 
     // constructParser runs again whenever a formatting prop changes.
@@ -96,7 +95,7 @@
             format: props.format
         })
     );
-    const formattedValue = computed(() => numberFormat.value.format(!value.value && !props.allowEmpty ? 0 : value.value));
+    const formattedValue = computed(() => numberFormat.value.format(!value.value && !props.allowEmpty ? 0 : (value.value ?? null)));
 
     const input = ref<HTMLInputElement | null>(null);
     // PrimeVue hands the formatted value to its InputText, which writes it to the field only when it changes, so
@@ -336,9 +335,10 @@
     const stacked = computed(() => props.showButtons && props.buttonLayout === 'stacked');
     const horizontal = computed(() => props.showButtons && props.buttonLayout === 'horizontal');
     const vertical = computed(() => props.showButtons && props.buttonLayout === 'vertical');
-    // The boundary checks behind PrimeVue's p-disabled class, which also takes the button out of pointer events.
-    const atMax = computed(() => props.showButtons && props.max !== null && props.max !== undefined && value.value !== null && value.value >= props.max);
-    const atMin = computed(() => props.showButtons && props.min !== null && props.min !== undefined && value.value !== null && value.value <= props.min);
+    // The boundary checks behind PrimeVue's p-disabled class, which also takes the button out of pointer events. Its
+    // maxBoundry and minBoundry compare the raw value, so an empty field counts as 0 (Number(null)).
+    const atMax = computed(() => props.showButtons && props.max !== null && props.max !== undefined && Number(value.value) >= props.max);
+    const atMin = computed(() => props.showButtons && props.min !== null && props.min !== undefined && Number(value.value) <= props.min);
     const filled = computed(() => value.value !== null && value.value !== undefined);
 
     const inputClasses = computed(() =>

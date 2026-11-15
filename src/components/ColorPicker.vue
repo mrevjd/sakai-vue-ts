@@ -45,8 +45,7 @@
         () => props.modelValue,
         () => props.defaultValue,
         (value) => emit('update:modelValue', value),
-        (value) => emit('value-change', value),
-        null
+        (value) => emit('value-change', value)
     );
 
     const container = ref<HTMLElement | null>(null);
