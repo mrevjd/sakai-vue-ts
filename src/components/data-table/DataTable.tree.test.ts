@@ -382,3 +382,203 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
         });
     });
 });
+
+// Moved from DataTable.test.ts unchanged: the sub-row cases on its product fixture. banana (id 1) holds one child, 1a.
+interface Product extends Record<string, unknown> {
+    id: string;
+    name: string;
+    price: number;
+    added: Date;
+    children?: Product[];
+}
+
+const productHelper = createColumns<Product>();
+const productColumns = productHelper.columns([
+    productHelper.accessor('name', { header: 'Name', meta: { filter: { type: 'text' } } }),
+    productHelper.accessor('price', { header: 'Price', cell: (ctx) => `$${ctx.getValue()}`, meta: { filter: { type: 'numeric', matchModes: ['gt', 'lt'] } } }),
+    productHelper.accessor('added', { header: 'Added', cell: (ctx) => ctx.getValue().toDateString(), enableGlobalFilter: false, meta: { filter: { type: 'custom' } } })
+]);
+
+const products: Product[] = [
+    { id: '1', name: 'banana', price: 3, added: new Date(2024, 0, 1), children: [{ id: '1a', name: 'banana child', price: 1, added: new Date(2024, 0, 2) }] },
+    { id: '2', name: 'apple', price: 5, added: new Date(2024, 1, 1) },
+    { id: '3', name: 'cherry', price: 2, added: new Date(2024, 2, 1) },
+    { id: '4', name: 'date', price: 9, added: new Date(2024, 3, 1) },
+    { id: '5', name: 'elder', price: 4, added: new Date(2024, 4, 1) }
+];
+
+describe('DataTable with sub-rows on the product fixture', () => {
+    function make(extra: Record<string, unknown> = {}, slots: Record<string, string> = {}, options: { attachTo?: Element } = {}) {
+        return mount(DataTable<Product>, { props: { columns: productColumns, data: products, rowKey: 'id', paginator: true, pageSize: 2, reportTemplate: 'Showing {first} to {last} of {totalRecords} entries', ...extra }, slots, ...options });
+    }
+
+    async function press(target: Element, code: string, init: KeyboardEventInit = {}): Promise<KeyboardEvent> {
+        const event = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init });
+        target.dispatchEvent(event);
+        await nextTick();
+        return event;
+    }
+
+    it('expands sub rows from the row toggle', async () => {
+        const wrapper = make({ subRowsKey: 'children' });
+        await wrapper.get('[aria-label="Expand row"]').trigger('click');
+        const rows = wrapper.findAll('tbody tr');
+        expect(rows[1]!.attributes('data-depth')).toBe('1');
+        expect(rows[1]!.text()).toContain('banana child');
+    });
+
+    it('does not emit row-click when a control inside the row is clicked', async () => {
+        const wrapper = make({ selectable: true, subRowsKey: 'children' });
+        await wrapper.findAll('tbody [data-slot=checkbox]')[0]!.trigger('click');
+        await wrapper.get('[aria-label="Expand row"]').trigger('click');
+        expect(wrapper.emitted('row-click')).toBeUndefined();
+        expect(wrapper.emitted('update:selection')).toBeTruthy();
+        expect(wrapper.findAll('tbody tr')[1]!.text()).toContain('banana child');
+    });
+
+    // TreeTable's row keys, for a table with sub-rows. banana (id 1) holds one child, 1a.
+    describe('tree row keys', () => {
+        function mountTree() {
+            return make({ selectable: true, subRowsKey: 'children', paginator: false }, {}, { attachTo: document.body });
+        }
+
+        function rows(wrapper: ReturnType<typeof make>): HTMLElement[] {
+            return wrapper.findAll('tbody tr').map((r) => r.element as HTMLElement);
+        }
+
+        it('makes the first row tabbable and marks level, expansion and check state', async () => {
+            const wrapper = mountTree();
+            expect(rows(wrapper).map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1']);
+            expect(rows(wrapper)[0]!.getAttribute('aria-level')).toBe('1');
+            expect(rows(wrapper)[0]!.getAttribute('aria-expanded')).toBe('false');
+            expect(rows(wrapper)[1]!.hasAttribute('aria-expanded')).toBe(false);
+            await wrapper.findAll('tbody [data-slot=checkbox]')[1]!.trigger('click');
+            expect(rows(wrapper)[1]!.getAttribute('aria-checked')).toBe('true');
+            wrapper.unmount();
+        });
+
+        it('moves focus with ArrowDown and ArrowUp, from the row or a control inside it', async () => {
+            const wrapper = mountTree();
+            const [first, second] = rows(wrapper);
+            first!.focus();
+            await press(first!, 'ArrowDown');
+            expect(document.activeElement).toBe(second);
+            expect([first!.tabIndex, second!.tabIndex]).toEqual([-1, 0]);
+            await press(second!.querySelector('[data-slot=checkbox]')!, 'ArrowUp');
+            expect(document.activeElement).toBe(first);
+            wrapper.unmount();
+        });
+
+        // TreeTableRow's onArrowRightKey clicks the toggle of a collapsed row, then on the next tick runs its ArrowDown
+        // step. A browser's trusted keydown runs that tick before dispatch ends, so focus moves to the next row, the
+        // first child once it has rendered, and on an already expanded row it still moves (checked in Chromium on
+        // main's TreeDoc).
+        it('ArrowRight expands a collapsed row and moves to its first child, and on an expanded row moves to the next row', async () => {
+            const wrapper = mountTree();
+            const first = rows(wrapper)[0]!;
+            first.focus();
+            expect((await press(first, 'ArrowRight')).defaultPrevented).toBe(true);
+            await nextTick();
+            expect(rows(wrapper)[1]!.getAttribute('aria-level')).toBe('2');
+            expect(document.activeElement).toBe(rows(wrapper)[1]);
+            expect([first.tabIndex, rows(wrapper)[1]!.tabIndex]).toEqual([-1, 0]);
+            first.focus();
+            await press(first, 'ArrowRight');
+            await nextTick();
+            expect(rows(wrapper)).toHaveLength(6);
+            expect(document.activeElement).toBe(rows(wrapper)[1]);
+            wrapper.unmount();
+        });
+
+        it('collapses with ArrowLeft, and ArrowLeft on a child focuses its parent', async () => {
+            const wrapper = mountTree();
+            const first = rows(wrapper)[0]!;
+            await wrapper.get('[aria-label="Expand row"]').trigger('click');
+            const child = rows(wrapper)[1]!;
+            child.focus();
+            await press(child, 'ArrowLeft');
+            expect(document.activeElement).toBe(first);
+            await press(first, 'ArrowLeft');
+            expect(rows(wrapper)).toHaveLength(5);
+            wrapper.unmount();
+        });
+
+        it('focuses the first and last row of the same level with Home and End', async () => {
+            const wrapper = mountTree();
+            const first = rows(wrapper)[0]!;
+            first.focus();
+            await press(first, 'End');
+            expect(document.activeElement).toBe(rows(wrapper)[4]);
+            await press(rows(wrapper)[4]!, 'Home');
+            expect(document.activeElement).toBe(first);
+            wrapper.unmount();
+        });
+
+        it('toggles the row checkbox with Enter and Space, but not when the key comes from a control', async () => {
+            const wrapper = mountTree();
+            const second = rows(wrapper)[1]!;
+            second.focus();
+            expect((await press(second, 'Enter')).defaultPrevented).toBe(true);
+            expect(second.getAttribute('aria-checked')).toBe('true');
+            await press(second, 'Space');
+            expect(second.hasAttribute('aria-checked')).toBe(false);
+            expect((await press(second.querySelector('[data-slot=checkbox]')!, 'Space')).defaultPrevented).toBe(false);
+            expect(second.hasAttribute('aria-checked')).toBe(false);
+            wrapper.unmount();
+        });
+
+        it('hands the tab stop to the first checked row on Tab', async () => {
+            const wrapper = mountTree();
+            await wrapper.findAll('tbody [data-slot=checkbox]')[2]!.trigger('click');
+            const first = rows(wrapper)[0]!;
+            first.focus();
+            await press(first, 'Tab');
+            expect(rows(wrapper).map((r) => r.tabIndex)).toEqual([-1, -1, 0, -1, -1]);
+            wrapper.unmount();
+        });
+    });
+
+    describe('selectable rows with sub-rows', () => {
+        // banana (id 1) carries one child, 1a. Expanded and unpaginated, the body checkboxes run banana, 1a, apple, ...
+        async function expanded() {
+            const wrapper = make({ selectable: true, subRowsKey: 'children', paginator: false });
+            await wrapper.get('[aria-label="Expand row"]').trigger('click');
+            return wrapper;
+        }
+
+        function lastSelection(wrapper: ReturnType<typeof make>): string[] {
+            const emitted = wrapper.emitted('update:selection')!;
+            return (emitted[emitted.length - 1]![0] as Product[]).map((row) => row.id).sort();
+        }
+
+        // PrimeVue's TreeTable propagates up: banana's only child checked makes banana checked too (B128). Checked rows
+        // carry aria-checked and no selected highlight (B124).
+        it('keeps a selected sub-row selected and checks its parent once every child is', async () => {
+            const wrapper = await expanded();
+            await wrapper.findAll('tbody [data-slot=checkbox]')[1]!.trigger('click');
+            await nextTick();
+            expect(lastSelection(wrapper)).toEqual(['1', '1a']);
+            expect(wrapper.findAll('tbody tr[aria-checked=true]')).toHaveLength(2);
+            expect(wrapper.findAll('tbody tr[data-state=selected]')).toHaveLength(0);
+        });
+
+        it('selects a parent together with its sub-rows and keeps both', async () => {
+            const wrapper = await expanded();
+            await wrapper.findAll('tbody [data-slot=checkbox]')[0]!.trigger('click');
+            await nextTick();
+            expect(lastSelection(wrapper)).toEqual(['1', '1a']);
+            expect(wrapper.findAll('tbody tr[aria-checked=true]')).toHaveLength(2);
+        });
+
+        // PrimeVue's expander cell holds the toggle (indented by its margin), the checkbox and the label (B127, B129).
+        it('puts the toggle, the checkbox and the indent in the first data column, with no checkbox column', async () => {
+            const wrapper = await expanded();
+            const [parent, child] = wrapper.findAll('tbody tr');
+            expect(parent!.findAll('td')).toHaveLength(3);
+            expect(parent!.findAll('td')[0]!.find('[aria-label="Collapse row"]').exists()).toBe(true);
+            expect(parent!.findAll('td')[0]!.find('[data-slot=checkbox]').exists()).toBe(true);
+            expect(child!.findAll('td')[0]!.attributes('style') ?? '').not.toContain('padding-left');
+            expect((child!.get('[data-slot=data-table-row-toggle]').element as HTMLElement).style.marginLeft).toBe('1rem');
+        });
+    });
+});

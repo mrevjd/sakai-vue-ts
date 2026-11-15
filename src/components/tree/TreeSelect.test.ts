@@ -340,12 +340,14 @@ describe('TreeSelect', () => {
             make({ placeholder: undefined });
             expect(labelElement().textContent!.trim()).toBe('empty');
             expect(labelElement().hasAttribute('data-empty')).toBe(true);
+            expect(labelElement().classList).toContain('invisible');
         });
 
         it('shows "empty" when the value matches no option and there is no placeholder', () => {
             make({ placeholder: undefined, modelValue: { missing: true } });
             expect(labelElement().textContent!.trim()).toBe('empty');
             expect(labelElement().hasAttribute('data-empty')).toBe(false);
+            expect(labelElement().classList).not.toContain('invisible');
         });
 
         it('shows the placeholder, marked as one, when the value matches no option', () => {
@@ -353,6 +355,7 @@ describe('TreeSelect', () => {
             expect(labelElement().textContent!.trim()).toBe('Select Item');
             expect(labelElement().hasAttribute('data-placeholder')).toBe(true);
             expect(labelElement().hasAttribute('data-empty')).toBe(false);
+            expect(labelElement().classList).not.toContain('invisible');
         });
 
         it('hides the label again after a deselect empties the value', async () => {
@@ -363,6 +366,7 @@ describe('TreeSelect', () => {
             await click(row('Events'));
             expect(labelElement().textContent!.trim()).toBe('empty');
             expect(labelElement().hasAttribute('data-empty')).toBe(true);
+            expect(labelElement().classList).toContain('invisible');
         });
     });
 
