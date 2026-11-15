@@ -45,4 +45,34 @@ describe('sanitizeHtml', () => {
         expect(out).not.toContain('data-payload');
         expect(out).toContain('x');
     });
+
+    // class and style are narrowed to what Quill's formats write: an arbitrary utility class or a positioning
+    // style in pasted or stored HTML could otherwise lay an overlay across the page.
+    it('keeps only the Quill format classes in a class attribute', () => {
+        expect(sanitizeHtml('<p class="ql-align-center">x</p>')).toBe('<p class="ql-align-center">x</p>');
+        expect(sanitizeHtml('<span class="ql-font-serif">x</span>')).toBe('<span class="ql-font-serif">x</span>');
+        expect(sanitizeHtml('<p class="ql-indent-2 ql-direction-rtl">x</p>')).toBe('<p class="ql-indent-2 ql-direction-rtl">x</p>');
+        expect(sanitizeHtml('<span class="ql-size-large">x</span>')).toBe('<span class="ql-size-large">x</span>');
+        expect(sanitizeHtml('<p class="fixed inset-0 ql-align-right">x</p>')).toBe('<p class="ql-align-right">x</p>');
+        expect(sanitizeHtml('<div class="fixed inset-0 z-50">x</div>')).toBe('<div>x</div>');
+    });
+
+    it('drops Quill classes that are not format classes', () => {
+        expect(sanitizeHtml('<div class="ql-editor ql-tooltip ql-clipboard">x</div>')).toBe('<div>x</div>');
+    });
+
+    it('keeps only colour and background colour in a style attribute', () => {
+        expect(sanitizeHtml('<span style="color: rgb(230, 0, 0);">x</span>')).toBe('<span style="color: rgb(230, 0, 0);">x</span>');
+        expect(sanitizeHtml('<span style="background-color: #ffff00;">x</span>')).toBe('<span style="background-color: #ffff00;">x</span>');
+        expect(sanitizeHtml('<span style="color: red; background-color: rgba(0, 0, 0, 0.5);">x</span>')).toBe('<span style="color: red; background-color: rgba(0, 0, 0, 0.5);">x</span>');
+        expect(sanitizeHtml('<span style="position: fixed; inset: 0; color: red;">x</span>')).toBe('<span style="color: red;">x</span>');
+    });
+
+    it('strips positioning styles and url() backgrounds entirely', () => {
+        expect(sanitizeHtml('<div style="position:fixed;top:0;left:0;width:100%;height:100%">x</div>')).toBe('<div>x</div>');
+        expect(sanitizeHtml('<span style="background:url(https://evil.example/t.gif)">x</span>')).toBe('<span>x</span>');
+        expect(sanitizeHtml('<span style="background-color: url(https://evil.example/t.gif)">x</span>')).toBe('<span>x</span>');
+        expect(sanitizeHtml('<span style="color: expression(alert(1))">x</span>')).toBe('<span>x</span>');
+        expect(sanitizeHtml('<span style="color: red; background-image: url(x)">x</span>')).toBe('<span style="color: red;">x</span>');
+    });
 });
