@@ -20,7 +20,7 @@ describe('TreeSelect', () => {
         expect(trigger.text()).toBe('Select Item');
         await trigger.trigger('click');
         await nextTick();
-        const events = Array.from(document.body.querySelectorAll('[data-slot=tree-node]')).find((el) => el.textContent?.trim() === 'Events') as HTMLElement;
+        const events = Array.from(document.body.querySelectorAll('[data-slot=tree-node-content]')).find((el) => el.textContent?.trim() === 'Events') as HTMLElement;
         events.click();
         await nextTick();
         const emitted = wrapper.emitted('update:modelValue')!;
