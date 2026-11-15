@@ -85,7 +85,7 @@
             <!-- PrimeVue's operator and match-mode pickers are its Select, so these use the Select used elsewhere. -->
             <Select v-if="multiRule" :model-value="draft.operator" @update:model-value="props.drafts.setOperator(id, $event as FilterOperator)">
                 <SelectTrigger class="w-full" aria-label="Match operator"><SelectValue /></SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper" align="start">
                     <SelectItem value="and">Match All</SelectItem>
                     <SelectItem value="or">Match Any</SelectItem>
                 </SelectContent>
@@ -93,7 +93,7 @@
             <div v-for="(rule, index) in draft.rules" :key="index" :class="cn('flex flex-col gap-2', multiRule && 'border-b border-border pb-3')" data-slot="data-table-filter-rule">
                 <Select v-if="showModes" :model-value="rule.matchMode" @update:model-value="setMatchMode(index, $event as MatchMode)">
                     <SelectTrigger class="w-full" :aria-label="`Match mode for rule ${index + 1}`"><SelectValue /></SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start">
                         <SelectItem v-for="mode in modes" :key="mode" :value="mode">{{ MATCH_MODE_LABELS[mode] }}</SelectItem>
                     </SelectContent>
                 </Select>

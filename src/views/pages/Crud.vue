@@ -210,7 +210,7 @@
                     <Label for="inventoryStatus" class="mb-3 block font-bold">Inventory Status</Label>
                     <Select v-model="product.inventoryStatus">
                         <SelectTrigger id="inventoryStatus" class="w-full"><SelectValue placeholder="Select a Status" /></SelectTrigger>
-                        <SelectContent>
+                        <SelectContent position="popper" align="start">
                             <SelectItem v-for="status in statuses" :key="status.value" :value="status.value">{{ status.label }}</SelectItem>
                         </SelectContent>
                     </Select>

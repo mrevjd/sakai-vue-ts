@@ -52,6 +52,24 @@ describe('Paginator', () => {
         delete proto.releasePointerCapture;
     });
 
+    describe('dropdowns', () => {
+        // PrimeVue's Select overlay opens below its field, left edges aligned; Reka's default item-aligned mode lays
+        // the list over the trigger instead, and only popper placement reports a side and an alignment.
+        it.each(['Rows per page', 'Jump to page dropdown'])('opens the %s list below the field, aligned to its start', async (label) => {
+            const wrapper = mount(Paginator, { props: { pageCount: 5, total: 50, page: 0, pageSize: 10, pageSizeOptions: [5, 10], template: 'RowsPerPageDropdown JumpToPageDropdown' }, attachTo: document.body });
+            const trigger = wrapper.get(`[aria-label="${label}"]`).element as HTMLElement;
+            trigger.focus();
+            keydown(trigger, 'Enter');
+            await settle();
+            const content = document.body.querySelector('[data-slot=select-content]')!;
+            expect(content.getAttribute('data-side')).toBe('bottom');
+            expect(content.getAttribute('data-align')).toBe('start');
+            keydown(openOptions()[0]!, 'Escape');
+            await settle();
+            wrapper.unmount();
+        });
+    });
+
     describe('template', () => {
         it('renders only the parts the template names, in its order, with the default report text', () => {
             const wrapper = mount(Paginator, { props: { pageCount: 3, total: 6, page: 0, pageSize: 2, template: 'NextPageLink CurrentPageReport PrevPageLink' } });

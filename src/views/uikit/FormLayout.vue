@@ -165,7 +165,7 @@
                     <Label for="state">State</Label>
                     <Select v-model="dropdownItem">
                         <SelectTrigger id="state" class="w-full"><SelectValue placeholder="Select One" /></SelectTrigger>
-                        <SelectContent>
+                        <SelectContent position="popper" align="start">
                             <SelectItem v-for="option in dropdownItems" :key="option.code" :value="option.code">{{ option.name }}</SelectItem>
                         </SelectContent>
                     </Select>

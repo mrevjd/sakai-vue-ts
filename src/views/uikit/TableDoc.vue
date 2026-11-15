@@ -314,7 +314,7 @@
                         <SelectValue placeholder="Select One" />
                         <SelectClear v-if="value != null" @clear="setValue(null)" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start">
                         <SelectItem v-for="status in statuses" :key="status" :value="status">
                             <Badge :variant="statusVariant(status)">{{ status }}</Badge>
                         </SelectItem>

@@ -235,7 +235,7 @@
                 <div class="font-semibold text-xl">Select</div>
                 <Select v-model="dropdownValue">
                     <SelectTrigger class="w-full"><SelectValue placeholder="Select" /></SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start">
                         <SelectItem v-for="city in dropdownValues" :key="city.code" :value="city.code">{{ city.name }}</SelectItem>
                     </SelectContent>
                 </Select>

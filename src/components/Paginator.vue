@@ -187,13 +187,13 @@
                 <span v-else-if="part === 'CurrentPageReport'" class="px-2 text-sm text-muted-foreground" aria-live="polite" data-testid="data-table-report">{{ report }}</span>
                 <Select v-else-if="part === 'RowsPerPageDropdown' && props.pageSizeOptions?.length" :model-value="String(rows)" :disabled="empty" @update:model-value="changeRows">
                     <SelectTrigger class="w-20" aria-label="Rows per page"><SelectValue /></SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start">
                         <SelectItem v-for="size in props.pageSizeOptions" :key="size" :value="String(size)">{{ size }}</SelectItem>
                     </SelectContent>
                 </Select>
                 <Select v-else-if="part === 'JumpToPageDropdown'" :model-value="String(current)" :disabled="empty" @update:model-value="changePage(Number($event))">
                     <SelectTrigger class="w-20" aria-label="Jump to page dropdown"><SelectValue /></SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper" align="start">
                         <SelectItem v-for="index in pageCount" :key="index" :value="String(index - 1)">{{ index }}</SelectItem>
                     </SelectContent>
                 </Select>
