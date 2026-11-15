@@ -935,12 +935,15 @@ describe('DataTable', () => {
             return (emitted[emitted.length - 1]![0] as Product[]).map((row) => row.id).sort();
         }
 
-        it('keeps a selected sub-row selected and reports it in the model', async () => {
+        // PrimeVue's TreeTable propagates up: banana's only child checked makes banana checked too (B128). Checked rows
+        // carry aria-checked and no selected highlight (B124).
+        it('keeps a selected sub-row selected and checks its parent once every child is', async () => {
             const wrapper = await expanded();
             await wrapper.findAll('tbody [data-slot=checkbox]')[1]!.trigger('click');
             await nextTick();
-            expect(lastSelection(wrapper)).toEqual(['1a']);
-            expect(wrapper.findAll('tbody tr[data-state=selected]')).toHaveLength(1);
+            expect(lastSelection(wrapper)).toEqual(['1', '1a']);
+            expect(wrapper.findAll('tbody tr[aria-checked=true]')).toHaveLength(2);
+            expect(wrapper.findAll('tbody tr[data-state=selected]')).toHaveLength(0);
         });
 
         it('selects a parent together with its sub-rows and keeps both', async () => {
@@ -948,16 +951,18 @@ describe('DataTable', () => {
             await wrapper.findAll('tbody [data-slot=checkbox]')[0]!.trigger('click');
             await nextTick();
             expect(lastSelection(wrapper)).toEqual(['1', '1a']);
-            expect(wrapper.findAll('tbody tr[data-state=selected]')).toHaveLength(2);
+            expect(wrapper.findAll('tbody tr[aria-checked=true]')).toHaveLength(2);
         });
 
-        it('puts the expander and the depth indent in the first data column, not the checkbox cell', async () => {
+        // PrimeVue's expander cell holds the toggle (indented by its margin), the checkbox and the label (B127, B129).
+        it('puts the toggle, the checkbox and the indent in the first data column, with no checkbox column', async () => {
             const wrapper = await expanded();
             const [parent, child] = wrapper.findAll('tbody tr');
-            expect(parent!.findAll('td')[0]!.find('[aria-label="Collapse row"]').exists()).toBe(false);
-            expect(parent!.findAll('td')[1]!.find('[aria-label="Collapse row"]').exists()).toBe(true);
+            expect(parent!.findAll('td')).toHaveLength(3);
+            expect(parent!.findAll('td')[0]!.find('[aria-label="Collapse row"]').exists()).toBe(true);
+            expect(parent!.findAll('td')[0]!.find('[data-slot=checkbox]').exists()).toBe(true);
             expect(child!.findAll('td')[0]!.attributes('style') ?? '').not.toContain('padding-left');
-            expect(child!.findAll('td')[1]!.attributes('style')).toContain('padding-left');
+            expect((child!.get('[data-slot=data-table-row-toggle]').element as HTMLElement).style.marginLeft).toBe('1rem');
         });
     });
 

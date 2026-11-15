@@ -8,10 +8,11 @@
     import { cn } from '@/lib/utils';
     import { createExpanderColumn, createSelectionColumn } from './builtInColumns';
     import DataTableHeaderCell from './DataTableHeaderCell.vue';
-    import DataTableRowToggle from './DataTableRowToggle.vue';
+    import DataTableTreeCell from './DataTableTreeCell.vue';
     import { pinStyle, pinnedSide } from './pinning';
     import { isClickable, onSelectionRowKeydown, onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
     import { shiftSpaceSelection } from './singleSelection';
+    import { isTreePartialChecked, toggleTreeChecked } from './treeCheckbox';
     import { useSelectionModel } from './useSelectionModel';
     import { features, type DataTableFeatures } from './features';
     import { cloneFilterValue, useFilterDrafts, type InitialColumnFilter } from './filterDrafts';
@@ -32,6 +33,8 @@
             /** Classes on the checkbox column's header and body cells, PrimeVue's style or class on its selection Column. */
             selectionColumnClass?: string;
             subRowsKey?: keyof TData & string;
+            /** PrimeVue TreeTable's indentation: rem of left margin on a sub-row's toggle per level. */
+            indentation?: number;
             loading?: boolean;
             showGridlines?: boolean;
             rowHover?: boolean;
@@ -59,6 +62,7 @@
             selectable: false,
             selectionColumnClass: undefined,
             subRowsKey: undefined,
+            indentation: 1,
             loading: false,
             showGridlines: false,
             rowHover: false,
@@ -97,6 +101,10 @@
         target.value = typeof updater === 'function' ? (updater as (old: T) => T)(target.value) : updater;
     }
 
+    // A table with sub-rows and `selectable` is PrimeVue's TreeTable in checkbox mode: the checkbox goes in the tree
+    // cell, with no column or header checkbox of its own, and no row counts as selected (highlighted).
+    const treeCheckbox = computed(() => props.selectable && props.subRowsKey !== undefined);
+    const selectionColumnShown = computed(() => props.selectable && !treeCheckbox.value);
     const selectionColumn = createSelectionColumn<TData>(rowSelection, toggleAllRows);
     const expanderColumn = createExpanderColumn<TData>();
 
@@ -106,7 +114,7 @@
             return meta?.filter && !column.filterFn ? { ...column, filterFn: 'matchMode' as const } : column;
         });
         const select = props.selectionColumnClass ? { ...selectionColumn, meta: { class: props.selectionColumnClass, headerClass: props.selectionColumnClass } } : selectionColumn;
-        return [...(props.selectable ? [select] : []), ...(props.expandable ? [expanderColumn] : []), ...withFilters];
+        return [...(selectionColumnShown.value ? [select] : []), ...(props.expandable ? [expanderColumn] : []), ...withFilters];
     });
 
     // Pinning state is derived from column meta, not user-driven, so it is a computed rather than a ref.
@@ -120,10 +128,10 @@
             if (frozen === 'left' && id) start.push(id);
             if (frozen === 'right' && id) end.push(id);
         }
-        if (props.selectable) start.unshift('__select');
+        if (selectionColumnShown.value) start.unshift('__select');
         return { start, end };
     });
-    const hasFrozen = computed(() => columnPinning.value.start.length + columnPinning.value.end.length > (props.selectable ? 1 : 0));
+    const hasFrozen = computed(() => columnPinning.value.start.length + columnPinning.value.end.length > (selectionColumnShown.value ? 1 : 0));
     // A new array per read would defeat TanStack's reference-compared memos, so the state is held in a computed.
     const grouping = computed<GroupingState>(() => (props.groupBy ? [props.groupBy] : []));
     // PrimeVue's subheader grouping renders no header or body cell for the grouped column; hiding it keeps it
@@ -206,9 +214,8 @@
         resetOn: [() => columnFilters.value, globalFilter]
     });
 
-    // A tree row's expander and depth indent belong in the first data column. The checkbox column is pinned to the
-    // start, so when rows are selectable it occupies cell 0.
-    const treeCellIndex = computed(() => (props.selectable ? 1 : 0));
+    // A tree row's toggle, indent and checkbox belong in the first data column, as in PrimeVue's expander column.
+    const treeCellIndex = 0;
 
     watch(
         () => props.pageSize,
@@ -290,6 +297,15 @@
         };
     }
 
+    // The tree checkbox works on the full rows, as PrimeVue's propagation walks node.children, not the rendered rows.
+    function coreRow(row: TableRowModel): TableRowModel {
+        return table.getCoreRowModel().rowsById[row.id] ?? row;
+    }
+
+    function toggleTreeRowChecked(row: TableRowModel): void {
+        rowSelection.value = toggleTreeChecked(coreRow(row), rowSelection.value);
+    }
+
     // PrimeVue's onRowClick, for a click or a key: row-click, then the selection toggle (metaKeySelection is off, so a
     // second activation of the selected row deselects it), then the tab stop moves to the activated row.
     function activateRow(event: Event, row: TableRowModel): void {
@@ -317,7 +333,7 @@
 
     function onRowKeydown(event: KeyboardEvent, row: TableRowModel): void {
         if (props.subRowsKey) {
-            onTreeRowKeydown(event, { depth: row.depth, expanded: row.getIsExpanded(), checkable: props.selectable, toggleChecked: () => row.toggleSelected(!row.getIsSelected()) });
+            onTreeRowKeydown(event, { depth: row.depth, expanded: row.getIsExpanded(), checkable: props.selectable, toggleChecked: () => toggleTreeRowChecked(row) });
         } else if (props.selectionMode) {
             // PrimeVue's handlers read the selection prop, which its own emits do not change until the next render.
             const before = singleSelection.value;
@@ -411,7 +427,7 @@
                                 <!-- Selected rows keep their background on hover: the data-state variant outranks hover. -->
                                 <TableRow
                                     :class="cn('group/row', rowHoverClass('hover:bg-transparent'), props.selectionMode && 'cursor-pointer')"
-                                    :data-state="row.getIsSelected() ? 'selected' : undefined"
+                                    :data-state="row.getIsSelected() && !treeCheckbox ? 'selected' : undefined"
                                     :data-depth="row.depth"
                                     :data-selectable-row="props.selectionMode ? true : undefined"
                                     :aria-selected="props.selectionMode ? row.getIsSelected() : undefined"
@@ -431,12 +447,22 @@
                                             )
                                         "
                                         :data-pinned="pinnedSide(cell.column, hasFrozen)"
-                                        :style="{ ...pinStyle(cell.column, hasFrozen), ...(cellIndex === treeCellIndex && props.subRowsKey && row.depth > 0 ? { paddingLeft: `${row.depth * 1.5 + 0.5}rem` } : undefined) }"
+                                        :style="pinStyle(cell.column, hasFrozen)"
                                     >
-                                        <span v-if="props.subRowsKey && cellIndex === treeCellIndex && row.getCanExpand()" class="inline-flex items-center gap-1">
-                                            <DataTableRowToggle :expanded="row.getIsExpanded()" @toggle="row.toggleExpanded()" />
+                                        <DataTableTreeCell
+                                            v-if="props.subRowsKey && cellIndex === treeCellIndex"
+                                            :level="row.depth"
+                                            :indentation="props.indentation"
+                                            :leaf="!row.getCanExpand()"
+                                            :expanded="row.getIsExpanded()"
+                                            :checkbox="treeCheckbox"
+                                            :checked="row.getIsSelected()"
+                                            :partial="treeCheckbox && isTreePartialChecked(coreRow(row), rowSelection)"
+                                            @toggle="row.toggleExpanded()"
+                                            @checkbox-toggle="toggleTreeRowChecked(row)"
+                                        >
                                             <FlexRender :cell="cell" />
-                                        </span>
+                                        </DataTableTreeCell>
                                         <FlexRender v-else :cell="cell" />
                                     </TableCell>
                                 </TableRow>

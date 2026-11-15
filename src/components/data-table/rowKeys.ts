@@ -121,17 +121,23 @@ export interface TreeRowKeys {
     toggleChecked: () => void;
 }
 
+// A leaf keeps its toggle with visibility hidden, which TreeTableRow reads from the inline style.
+function visibleToggle(row: Element): HTMLElement | null {
+    const toggle = row.querySelector<HTMLElement>(ROW_TOGGLE);
+    return toggle && toggle.style.visibility !== 'hidden' ? toggle : null;
+}
+
 // TreeTableRow's findBeforeClickableNode: the nearest row above that shows a toggle, which is not always the parent.
 function previousExpandable(row: Element): HTMLElement | null {
     let previous = row.previousElementSibling;
-    while (previous && !previous.querySelector(ROW_TOGGLE)) previous = previous.previousElementSibling;
+    while (previous && !visibleToggle(previous)) previous = previous.previousElementSibling;
     return previous as HTMLElement | null;
 }
 
 /** Keys on a row of a table with sub-rows. TreeTableRow binds plain keydown, so keys from controls inside count too. */
 export function onTreeRowKeydown(event: KeyboardEvent, keys: TreeRowKeys): void {
     const row = event.currentTarget as HTMLElement;
-    const toggle = row.querySelector<HTMLElement>(ROW_TOGGLE);
+    const toggle = visibleToggle(row);
     switch (event.code) {
         case 'ArrowDown': {
             const next = row.nextElementSibling as HTMLElement | null;
