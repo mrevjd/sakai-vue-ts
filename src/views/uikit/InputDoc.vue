@@ -4,6 +4,7 @@
     import ColorPicker from '@/components/ColorPicker.vue';
     import DatePicker from '@/components/DatePicker.vue';
     import FloatLabel from '@/components/FloatLabel.vue';
+    import InputNumber from '@/components/InputNumber.vue';
     import Knob from '@/components/Knob.vue';
     import Listbox from '@/components/Listbox.vue';
     import MaskedInput from '@/components/MaskedInput.vue';
@@ -16,7 +17,6 @@
     import { Input } from '@/components/ui/input';
     import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
     import { Label } from '@/components/ui/label';
-    import { NumberField, NumberFieldContent, NumberFieldDecrement, NumberFieldIncrement, NumberFieldInput } from '@/components/ui/number-field';
     import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
     import SelectContent from '@/components/SelectContent.vue';
     import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -34,7 +34,7 @@
     const selectedAutoValue = ref<unknown>(undefined);
     const autoFilteredValue = ref<Country[]>([]);
     const calendarValue = ref<Date | null>(null);
-    const inputNumberValue = ref<number>(0);
+    const inputNumberValue = ref<number | null>(null);
     const maskValue = ref<string>('');
     const sliderValue = ref<number[]>([50]);
     const rangeValue = ref<number[]>([20, 80]);
@@ -155,13 +155,7 @@
                 <DatePicker v-model="calendarValue" show-icon show-button-bar class="w-full" />
 
                 <div class="font-semibold text-xl">InputNumber</div>
-                <NumberField v-model="inputNumberValue" class="w-full">
-                    <NumberFieldContent>
-                        <NumberFieldDecrement />
-                        <NumberFieldInput />
-                        <NumberFieldIncrement />
-                    </NumberFieldContent>
-                </NumberField>
+                <InputNumber v-model="inputNumberValue" show-buttons mode="decimal" fluid />
 
                 <div class="font-semibold text-xl">Mask</div>
                 <MaskedInput v-model="maskValue" mask="(999) 999-9999" class="w-full" />
@@ -281,10 +275,11 @@
                     <InputGroupAddon><IconUser /></InputGroupAddon>
                     <InputGroupInput placeholder="Username" />
                 </InputGroup>
-                <InputGroup>
+                <!-- The group's own focus ring keys on its input-group-control slot, which the InputNumber's field is not. -->
+                <InputGroup class="has-[[data-slot=input-number-input]:focus-visible]:border-ring has-[[data-slot=input-number-input]:focus-visible]:ring-3 has-[[data-slot=input-number-input]:focus-visible]:ring-ring/50">
                     <InputGroupAddon><IconClock /></InputGroupAddon>
                     <InputGroupAddon><IconStar class="fill-current" /></InputGroupAddon>
-                    <InputGroupInput type="number" placeholder="Price" />
+                    <InputNumber placeholder="Price" class="min-w-0 flex-1" input-class="rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent" />
                     <InputGroupAddon align="inline-end"><InputGroupText>$</InputGroupText></InputGroupAddon>
                     <InputGroupAddon align="inline-end"><InputGroupText>.00</InputGroupText></InputGroupAddon>
                 </InputGroup>

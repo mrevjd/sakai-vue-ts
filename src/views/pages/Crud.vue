@@ -7,8 +7,8 @@
     import { Badge } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
+    import InputNumber from '@/components/InputNumber.vue';
     import { Label } from '@/components/ui/label';
-    import { NumberField, NumberFieldContent, NumberFieldInput } from '@/components/ui/number-field';
     import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
     import SelectContent from '@/components/SelectContent.vue';
     import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -20,8 +20,9 @@
     import { formatCurrency } from '@/utils/currency';
 
     // A created product holds what the dialog set plus the four fields the original assigns, so the rest may be unset.
-    type Row = Partial<Product> & Pick<Product, 'id' | 'code' | 'image' | 'inventoryStatus'> & Record<string, unknown>;
-    type Draft = Partial<Product>;
+    // InputNumber writes null for a cleared field, as PrimeVue's does, so a saved price or quantity may also be null.
+    type Draft = Omit<Partial<Product>, 'price' | 'quantity'> & { price?: number | null; quantity?: number | null };
+    type Row = Draft & Pick<Product, 'id' | 'code' | 'image' | 'inventoryStatus'> & Record<string, unknown>;
 
     const toast = useToast();
     // Generic SFCs compile to a function type, so InstanceType cannot name the exposed surface; this is the part of it used here.
@@ -228,20 +229,13 @@
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <Label for="price" class="mb-3 block font-bold">Price</Label>
-                        <!-- InputNumber as the original uses it: no buttons (showButtons is off), no min, the value left-aligned. -->
-                        <NumberField id="price" v-model="product.price" :format-options="{ style: 'currency', currency: 'USD', currencyDisplay: 'symbol' }">
-                            <NumberFieldContent>
-                                <NumberFieldInput class="text-left" />
-                            </NumberFieldContent>
-                        </NumberField>
+                        <InputNumber id="price" v-model="product.price" mode="currency" currency="USD" locale="en-US" fluid />
                     </div>
                     <div>
                         <Label for="quantity" class="mb-3 block font-bold">Quantity</Label>
-                        <NumberField id="quantity" v-model="product.quantity" :step="1" :format-options="{ maximumFractionDigits: 0 }">
-                            <NumberFieldContent>
-                                <NumberFieldInput class="text-left" />
-                            </NumberFieldContent>
-                        </NumberField>
+                        <!-- integeronly is not an InputNumber prop: PrimeVue puts it on the root as a plain attribute, so the
+                             field takes a pasted fraction, as here. -->
+                        <InputNumber id="quantity" v-model="product.quantity" integeronly fluid />
                     </div>
                 </div>
             </div>

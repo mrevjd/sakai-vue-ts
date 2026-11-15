@@ -10,8 +10,8 @@
     import { Button } from '@/components/ui/button';
     import { Checkbox } from '@/components/ui/checkbox';
     import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+    import InputNumber from '@/components/InputNumber.vue';
     import { Label } from '@/components/ui/label';
-    import { NumberField, NumberFieldContent, NumberFieldInput } from '@/components/ui/number-field';
     import { Progress } from '@/components/ui/progress';
     import SelectContent from '@/components/SelectContent.vue';
     import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -299,14 +299,9 @@
                 <DatePicker :model-value="asDate(value)" placeholder="mm/dd/yyyy" @update:model-value="setValue" />
             </template>
             <!-- The column stays type numeric so its match modes survive; the slot only swaps the plain number
-                 input for a currency field. The step is a cent because NumberField snaps typed values to its
-                 step, and the default of 1 would round 70663.50 to 70664 and miss an equals match. -->
+                 input for the original's currency InputNumber. -->
             <template #filter-balance="{ value, setValue }">
-                <NumberField :model-value="asNumber(value)" :format-options="{ style: 'currency', currency: 'USD' }" locale="en-US" :step="0.01" @update:model-value="setValue">
-                    <NumberFieldContent>
-                        <NumberFieldInput />
-                    </NumberFieldContent>
-                </NumberField>
+                <InputNumber :model-value="asNumber(value)" mode="currency" currency="USD" locale="en-US" @update:model-value="setValue" />
             </template>
             <!-- The original's showClear: the X unsets the value (PrimeVue sets null) and leaves the match mode. -->
             <template #filter-status="{ value, setValue }">
