@@ -151,6 +151,80 @@ describe('Slider', () => {
         }
     });
 
+    it('snaps a bar click and a drag to whole steps from the old value, toward the pointer', async () => {
+        const wrapper = mountSlider({ modelValue: 50, step: 20 });
+        placeBar(wrapper.element, 0, 100);
+        await wrapper.trigger('click', { clientX: 77 });
+        expect(last(wrapper)).toBe(70);
+        await wrapper.trigger('click', { clientX: 12 });
+        expect(last(wrapper)).toBe(30);
+        handles(wrapper)[0]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 30 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 95 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { clientX: 95 }));
+        expect(last(wrapper)).toBe(90);
+    });
+
+    it('reads a vertical bar from the bottom on click and drag', () => {
+        const wrapper = mountSlider({ modelValue: 0, orientation: 'vertical' });
+        Object.defineProperty(wrapper.element, 'offsetHeight', { configurable: true, value: 200 });
+        Object.defineProperty(wrapper.element, 'offsetWidth', { configurable: true, value: 4 });
+        wrapper.element.getBoundingClientRect = () => ({ left: 0, top: 100, right: 4, bottom: 300, width: 4, height: 200, x: 0, y: 100, toJSON: () => ({}) }) as DOMRect;
+        wrapper.element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 150 }));
+        expect(last(wrapper)).toBe(75);
+        handles(wrapper)[0]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: 150 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientY: 280 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { clientY: 280 }));
+        expect(last(wrapper)).toBe(10);
+    });
+
+    it('follows a touch drag on the handle and reports slideend when it ends', () => {
+        const wrapper = mountSlider({ modelValue: 50 });
+        placeBar(wrapper.element, 0, 100);
+        const [handle] = handles(wrapper);
+        const touch = (type: string, pageX: number) => {
+            const event = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [{ pageX, pageY: 0 }] });
+            handle!.dispatchEvent(event);
+        };
+        touch('touchstart', 50);
+        touch('touchmove', 20.7);
+        touch('touchend', 20.7);
+        expect(last(wrapper)).toBe(20);
+        expect(wrapper.emitted('slideend')).toHaveLength(1);
+    });
+
+    it('drags the start handle when both range handles sit at max, whichever is pressed', () => {
+        const wrapper = mountSlider({ modelValue: [100, 100], range: true });
+        placeBar(wrapper.element, 0, 100);
+        handles(wrapper)[1]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 100 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { clientX: 40 }));
+        expect(last(wrapper)).toEqual([40, 100]);
+    });
+
+    it('takes its document listeners off when the drag is released', () => {
+        const spy = spyListeners();
+        try {
+            const wrapper = mountSlider({ modelValue: 50 });
+            placeBar(wrapper.element, 0, 100);
+            handles(wrapper)[0]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 50 }));
+            document.dispatchEvent(new MouseEvent('mouseup', { clientX: 50 }));
+            expect(spy.added(['mousemove', 'mouseup'], [document])).toHaveLength(2);
+            expect(spy.leaked(['mousemove', 'mouseup'], [document])).toEqual([]);
+        } finally {
+            spy.restore();
+        }
+    });
+
+    it('given only defaultValue, starts there and emits value-change but not update:modelValue', () => {
+        const wrapper = mountSlider({ defaultValue: 30 });
+        const [handle] = handles(wrapper);
+        expect(handle!.style.insetInlineStart).toBe('30%');
+        key(handle!, 'ArrowRight');
+        expect(wrapper.emitted('value-change')).toEqual([[31]]);
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    });
+
     it('places the handle from the bottom when vertical', () => {
         const wrapper = mountSlider({ modelValue: 40, orientation: 'vertical' });
         expect(handles(wrapper)[0]!.style.bottom).toBe('40%');
