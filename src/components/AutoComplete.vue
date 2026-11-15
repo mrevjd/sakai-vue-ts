@@ -146,16 +146,34 @@
     }
 
     // Reka may close the list (Escape, a press outside, focus leaving), but it never opens it: PrimeVue opens only
-    // for search results, so typing, the arrow keys and clicks on the input do nothing to a closed list.
+    // for search results, so typing, the arrow keys and clicks on the input do nothing to a closed list. A close of
+    // Reka's clears the focused option and the click as PrimeVue's hide does, or the next list would inherit them.
     function onOpenRequest(value: boolean): void {
-        if (!value) open.value = false;
+        if (value) return;
+        open.value = false;
+        clicked = false;
+        optionFocused = false;
+    }
+
+    // Drops Reka's highlight through its own pointerleave handler. The root component's $el is a fragment's text
+    // node; Reka's listener is on the element it renders.
+    function dropHighlight(): void {
+        anchor.value?.$el.closest('[data-slot=combobox]')?.dispatchEvent(new Event('pointerleave'));
     }
 
     // Reka highlights the first suggestion whenever the list fills or the text changes; PrimeVue highlights none
-    // until asked, so a highlight nobody asked for is dropped through Reka's own pointerleave handler.
+    // until asked, so a highlight nobody asked for is dropped.
     function onHighlight(): void {
-        // The root component's $el is a fragment's text node; Reka's listener is on the element it renders.
-        if (!optionFocused) anchor.value?.$el.closest('[data-slot=combobox]')?.dispatchEvent(new Event('pointerleave'));
+        if (!optionFocused) dropHighlight();
+    }
+
+    // PrimeVue's visibleOptions[focusedOptionIndex]: the suggestion Reka has highlighted in this list, if any. The
+    // list is portalled, so it is found through the input's aria-controls.
+    function focusedOption(): { option: unknown } | undefined {
+        const content = document.getElementById(input()?.getAttribute('aria-controls') ?? '');
+        const items = Array.from(content?.querySelectorAll('[role=option]') ?? []);
+        const index = items.findIndex((item) => item.hasAttribute('data-highlighted'));
+        return index === -1 ? undefined : { option: props.suggestions[index] };
     }
 
     function onListPointerMove(): void {
@@ -166,8 +184,12 @@
     // field was just clicked; Reka's goes to the first or last. Taken in the capture phase, before Reka's handler
     // on the input, and only for that first arrow: later ones are Reka's, which PrimeVue's match.
     function onKeydownCapture(event: KeyboardEvent): void {
+        const field = input();
+        if (event.target !== field || !field) return;
+        if (event.code === 'Home' || event.code === 'End') return onHomeOrEnd(event, field);
+        if (event.code === 'ArrowUp' && event.altKey) return onAltArrowUp(event);
         if (event.code !== 'ArrowDown' && event.code !== 'ArrowUp') return;
-        if (!open.value || optionFocused || event.target !== input()) return;
+        if (!open.value || optionFocused) return;
         optionFocused = true;
         if (!clicked && props.suggestions.some(isSelected)) {
             event.preventDefault();
@@ -175,6 +197,30 @@
             clicked = false;
             root.value?.highlightSelected?.();
         }
+    }
+
+    // PrimeVue's onHomeKey and onEndKey: the keys move the caret (Shift selects to the start or end) and drop the
+    // focused suggestion; Reka's would move the highlight, so it does not see them.
+    function onHomeOrEnd(event: KeyboardEvent, field: HTMLInputElement): void {
+        const length = field.value.length;
+        if (event.code === 'Home') field.setSelectionRange(0, event.shiftKey ? length : 0);
+        else field.setSelectionRange(event.shiftKey ? 0 : length, length);
+        optionFocused = false;
+        dropHighlight();
+        clicked = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    // PrimeVue's onArrowUpKey with Alt: picks the focused suggestion, if any, and closes the list.
+    function onAltArrowUp(event: KeyboardEvent): void {
+        if (!open.value) return;
+        clicked = false;
+        event.preventDefault();
+        event.stopPropagation();
+        const focused = focusedOption();
+        if (focused) pick(focused.option, event);
+        hide();
     }
 
     // PrimeVue's onContainerClick: a click anywhere on the field but the arrow button focuses the input.
@@ -222,6 +268,15 @@
         if (props.disabled) {
             event.preventDefault();
             return;
+        }
+        // PrimeVue's onEnterKey: a focused suggestion is picked (Reka's own Enter handler on the input does that,
+        // through onSelect), and the open list closes either way.
+        if ((event.code === 'Enter' || event.code === 'NumpadEnter') && open.value) hide();
+        // PrimeVue's onTabKey: the focused suggestion is picked, then the list closes.
+        if (event.code === 'Tab' && open.value) {
+            const focused = focusedOption();
+            if (focused) pick(focused.option, event);
+            hide();
         }
         if (!props.multiple) return;
         const target = event.currentTarget as HTMLInputElement;
@@ -274,7 +329,11 @@
     // list open; PrimeVue only adds what is not already chosen and always closes, so Reka's pick is cancelled here.
     function onSelect(event: CustomEvent<{ originalEvent?: Event }>, option: unknown): void {
         event.preventDefault();
-        const originalEvent = event.detail?.originalEvent;
+        pick(option, event.detail?.originalEvent);
+    }
+
+    // PrimeVue's onOptionSelect.
+    function pick(option: unknown, originalEvent: Event | undefined): void {
         if (props.multiple) {
             query.value = '';
             if (!isSelected(option)) model.value = [...chips(), option];

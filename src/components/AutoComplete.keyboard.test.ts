@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { countries, mountAuto, suggestions, type, type Wrapper } from '@/test/autoComplete';
+import { countries, mountAuto, panel, suggestions, type, type Wrapper } from '@/test/autoComplete';
 import { unmountTracked } from '@/test/tracked';
 
 // AutoComplete keyboard and focus: the chip keys, the first arrow and the container click, and the list keys.
@@ -199,6 +199,179 @@ describe('AutoComplete keyboard', () => {
             const wrapper = mountAuto({ modelValue: [], multiple: true, disabled: true });
             wrapper.get('[data-slot=auto-complete]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
             expect(document.activeElement).not.toBe(wrapper.get('input').element);
+        });
+    });
+
+    // PrimeVue's onKeyDown cases for the open list, from autocomplete/index.mjs (onArrowUpKey :593-606, onHomeKey and
+    // onEndKey :628-650, onEnterKey :660-690, onEscapeKey, onTabKey), and the first-arrow rule in the cases the
+    // block above does not cover.
+    describe('list keys', () => {
+        const three = [...countries, { name: 'Brazil', code: 'BR' }];
+        const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        function highlighted(): string[] {
+            return suggestions()
+                .filter((option) => option.hasAttribute('data-highlighted'))
+                .map((option) => option.textContent!.trim());
+        }
+
+        async function press(field: HTMLElement, code: string, init: KeyboardEventInit = {}): Promise<KeyboardEvent> {
+            const key = { ArrowDown: 'ArrowDown', ArrowUp: 'ArrowUp', Home: 'Home', End: 'End', Enter: 'Enter', Escape: 'Escape', Tab: 'Tab' }[code] ?? code;
+            const event = new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true, ...init });
+            field.dispatchEvent(event);
+            await wait(20);
+            return event;
+        }
+
+        async function answer(wrapper: Wrapper, list: unknown[] = three): Promise<void> {
+            await wait();
+            await wrapper.setProps({ suggestions: [...list] });
+            await wait(20);
+        }
+
+        async function openThree(wrapper: Wrapper, text = 'a'): Promise<HTMLInputElement> {
+            const field = wrapper.get('input').element;
+            field.focus();
+            await type(wrapper, text);
+            await answer(wrapper);
+            return field;
+        }
+
+        it('forgets the focused suggestion when Reka closes the list, so a reopened list highlights nothing', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, dropdown: true, delay: 0 });
+            const field = await openThree(wrapper);
+            await press(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Australia']);
+            await press(field, 'Escape');
+            expect(panel()).toBeNull();
+            wrapper.get('[data-slot=auto-complete-dropdown]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await answer(wrapper);
+            expect(suggestions()).toHaveLength(3);
+            expect(highlighted()).toEqual([]);
+            await press(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Australia']);
+        });
+
+        it('forgets a click on the field when Reka closes the list', async () => {
+            const wrapper = mountAuto({ modelValue: [three[2]], multiple: true, completeOnFocus: true, delay: 0 });
+            const field = await openThree(wrapper);
+            wrapper.get('[data-slot=auto-complete]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            // A press outside closes the list with no key pressed, so only the close itself can clear clicked.
+            document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+            await wait(20);
+            expect(panel()).toBeNull();
+            // Back by focus alone: completeOnFocus searches, and the answer reopens the list.
+            field.blur();
+            field.focus();
+            await answer(wrapper);
+            expect(suggestions()).toHaveLength(3);
+            await press(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Brazil']);
+        });
+
+        it('moves the caret to the start on Home and to the end on End, dropping the focused suggestion', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            const field = await openThree(wrapper, 'aus');
+            await press(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Australia']);
+            const home = await press(field, 'Home');
+            expect([field.selectionStart, field.selectionEnd]).toEqual([0, 0]);
+            expect(home.defaultPrevented).toBe(true);
+            expect(highlighted()).toEqual([]);
+            await press(field, 'End');
+            expect([field.selectionStart, field.selectionEnd]).toEqual([3, 3]);
+            // The focused suggestion is gone, so the next arrow starts again from the first.
+            await press(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Australia']);
+        });
+
+        it('selects the text with Shift+Home and Shift+End', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            const field = await openThree(wrapper, 'aus');
+            await press(field, 'Home', { shiftKey: true });
+            expect([field.selectionStart, field.selectionEnd]).toEqual([0, 3]);
+            field.setSelectionRange(1, 1);
+            await press(field, 'End', { shiftKey: true });
+            expect([field.selectionStart, field.selectionEnd]).toEqual([0, 3]);
+        });
+
+        it('closes the list on Enter when no suggestion is focused, changing nothing', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            await press(field, 'Enter');
+            expect(panel()).toBeNull();
+            expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+        });
+
+        it('picks the focused suggestion on Enter and closes the list', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            await press(field, 'ArrowDown');
+            const enter = await press(field, 'Enter');
+            expect(wrapper.emitted('update:modelValue')!.at(-1)).toEqual([[three[0]]]);
+            expect(enter.defaultPrevented).toBe(true);
+            expect(panel()).toBeNull();
+        });
+
+        it('picks the focused suggestion on Alt+ArrowUp and closes the list, or just closes it when none is focused', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            await press(field, 'ArrowDown');
+            await press(field, 'ArrowDown');
+            const altUp = await press(field, 'ArrowUp', { altKey: true });
+            expect(altUp.defaultPrevented).toBe(true);
+            expect(wrapper.emitted('update:modelValue')!.at(-1)).toEqual([[three[1]]]);
+            expect(panel()).toBeNull();
+            const other = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            wrapper.unmount();
+            const otherField = await openThree(other);
+            await press(otherField, 'ArrowUp', { altKey: true });
+            expect(panel()).toBeNull();
+            expect(other.emitted('update:modelValue')).toBeUndefined();
+        });
+
+        it('picks the focused suggestion on Tab, and closes the list without one', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            await press(field, 'ArrowDown');
+            await press(field, 'Tab');
+            expect(wrapper.emitted('update:modelValue')!.at(-1)).toEqual([[three[0]]]);
+            expect(panel()).toBeNull();
+            const other = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            wrapper.unmount();
+            const otherField = await openThree(other);
+            await press(otherField, 'Tab');
+            expect(panel()).toBeNull();
+            expect(other.emitted('update:modelValue')).toBeUndefined();
+        });
+
+        it('sends the first ArrowUp to the chosen suggestion', async () => {
+            const wrapper = mountAuto({ modelValue: [three[1]], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            await press(field, 'ArrowUp');
+            expect(highlighted()).toEqual(['Austria']);
+        });
+
+        it('lets any key clear a click on the field, so typing then ArrowDown goes to the chosen suggestion', async () => {
+            const wrapper = mountAuto({ modelValue: [three[2]], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            wrapper.get('[data-slot=auto-complete]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await press(field, 'KeyR', { key: 'r' });
+            await type(wrapper, 'ar');
+            await answer(wrapper);
+            await press(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Brazil']);
+        });
+
+        it('applies the first-arrow rule to a single value', async () => {
+            const wrapper = mountAuto({ modelValue: three[2], dropdown: true, delay: 0 });
+            wrapper.get('[data-slot=auto-complete-dropdown]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await answer(wrapper);
+            const field = wrapper.get('input').element;
+            // The arrow button's click counts as a click on the field; a key clears it, as in PrimeVue.
+            await press(field, 'ShiftLeft', { key: 'Shift' });
+            await press(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Brazil']);
         });
     });
 });
