@@ -1,10 +1,11 @@
 <script setup lang="ts">
     import { onBeforeUnmount, onMounted, ref } from 'vue';
+    import Avatar from '@/components/Avatar.vue';
     import Chip from '@/components/Chip.vue';
     import OverlayBadge from '@/components/OverlayBadge.vue';
     import ProgressBar from '@/components/ProgressBar.vue';
     import ScrollTop from '@/components/ScrollTop.vue';
-    import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from '@/components/ui/avatar';
+    import { AvatarGroup } from '@/components/ui/avatar';
     import { Badge } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
     import { Skeleton } from '@/components/ui/skeleton';
@@ -95,50 +96,25 @@
                 <div class="font-semibold text-xl mb-4">Avatar</div>
                 <div class="font-semibold mb-4">Group</div>
                 <AvatarGroup>
-                    <Avatar size="lg">
-                        <AvatarImage src="https://primefaces.org/cdn/primevue/images/avatar/amyelsner.png" alt="Amy Elsner" />
-                        <AvatarFallback>AE</AvatarFallback>
-                    </Avatar>
-                    <Avatar size="lg">
-                        <AvatarImage src="https://primefaces.org/cdn/primevue/images/avatar/asiyajavayant.png" alt="Asiya Javayant" />
-                        <AvatarFallback>AJ</AvatarFallback>
-                    </Avatar>
-                    <Avatar size="lg">
-                        <AvatarImage src="https://primefaces.org/cdn/primevue/images/avatar/onyamalimba.png" alt="Onyama Limba" />
-                        <AvatarFallback>OL</AvatarFallback>
-                    </Avatar>
-                    <Avatar size="lg">
-                        <AvatarImage src="https://primefaces.org/cdn/primevue/images/avatar/ionibowcher.png" alt="Ioni Bowcher" />
-                        <AvatarFallback>IB</AvatarFallback>
-                    </Avatar>
-                    <Avatar size="lg">
-                        <AvatarImage src="https://primefaces.org/cdn/primevue/images/avatar/xuxuefeng.png" alt="Xuxue Feng" />
-                        <AvatarFallback>XF</AvatarFallback>
-                    </Avatar>
-                    <Avatar size="lg">
-                        <AvatarFallback class="bg-purple-600 text-white">+2</AvatarFallback>
-                    </Avatar>
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/amyelsner.png" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/asiyajavayant.png" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/onyamalimba.png" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/ionibowcher.png" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/xuxuefeng.png" size="large" shape="circle" />
+                    <Avatar label="+2" shape="circle" size="large" class="bg-purple-600 text-white" />
                 </AvatarGroup>
 
                 <div class="font-semibold my-4">Label - Circle</div>
                 <div class="flex items-center gap-2">
-                    <!-- No size="lg" here: data-[size=lg]:size-10 carries an attribute selector, so it outranks a plain size-12 and would cap this at 2.5rem. -->
-                    <Avatar class="size-12">
-                        <AvatarFallback>P</AvatarFallback>
-                    </Avatar>
-                    <Avatar size="lg">
-                        <AvatarFallback class="bg-sky-500 text-white">V</AvatarFallback>
-                    </Avatar>
-                    <Avatar>
-                        <AvatarFallback class="bg-purple-600 text-white">U</AvatarFallback>
-                    </Avatar>
+                    <Avatar label="P" size="xlarge" shape="circle" />
+                    <Avatar label="V" size="large" shape="circle" class="bg-sky-500 text-white" />
+                    <Avatar label="U" shape="circle" class="bg-purple-600 text-white" />
                 </div>
 
                 <div class="font-semibold my-4">Icon - Badge</div>
+                <!-- Square, as in the original: the Avatar there has no shape and PrimeVue's default is square. -->
                 <OverlayBadge value="4" severity="danger" class="inline-flex">
-                    <Avatar class="size-12">
-                        <AvatarFallback>U</AvatarFallback>
-                    </Avatar>
+                    <Avatar label="U" size="xlarge" />
                 </OverlayBadge>
             </div>
 
