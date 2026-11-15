@@ -3,6 +3,7 @@
     import { computed, ref } from 'vue';
     import { IconCheck } from '@/components/icons';
     import { cn } from '@/lib/utils';
+    import { filterOptions, type OptionMatchMode } from '@/utils/filterOptions';
     import { optionLabel as labelOf, optionValue as valueOf, sameOption } from '@/utils/optionAccess';
 
     const props = withDefaults(
@@ -13,17 +14,33 @@
             multiple?: boolean;
             filter?: boolean;
             filterPlaceholder?: string;
+            filterMatchMode?: OptionMatchMode;
+            filterLocale?: string;
+            filterFields?: string[];
             disabled?: boolean;
             listStyle?: string;
             class?: string;
         }>(),
-        { optionLabel: undefined, optionValue: undefined, multiple: false, filter: false, filterPlaceholder: undefined, disabled: false, listStyle: undefined, class: undefined }
+        {
+            optionLabel: undefined,
+            optionValue: undefined,
+            multiple: false,
+            filter: false,
+            filterPlaceholder: undefined,
+            filterMatchMode: 'contains',
+            filterLocale: undefined,
+            filterFields: undefined,
+            disabled: false,
+            listStyle: undefined,
+            class: undefined
+        }
     );
 
     // No `default: null`: Vue only accepts a factory default for an `unknown` model, and unknown already covers undefined.
     const model = defineModel<unknown>();
     const query = ref('');
-    const visible = computed(() => (query.value ? props.options.filter((option) => labelOf(option, props.optionLabel).toLowerCase().includes(query.value.toLowerCase())) : props.options));
+    // PrimeVue's visibleOptions: FilterService over filterFields or the label, with its match mode and locale.
+    const visible = computed(() => (query.value ? filterOptions(props.options, props.filterFields ?? [props.optionLabel], query.value, props.filterMatchMode, props.filterLocale) : props.options));
 
     // Reka compares values by reference unless told how; option objects from a service are compared by fields.
     function by(a: unknown, b: unknown): boolean {

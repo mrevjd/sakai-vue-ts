@@ -35,6 +35,36 @@ describe('Listbox', () => {
         ).toBe('Find');
     });
 
+    describe('filter (PrimeVue FilterService)', () => {
+        const cities = [...options, { name: 'Zürich', code: 'ZH' }, { name: 'Istanbul', code: 'IST' }];
+
+        async function filterBy(props: Record<string, unknown>, text: string): Promise<string[]> {
+            const wrapper = mount(Listbox, { props: { modelValue: null, options: cities, optionLabel: 'name', filter: true, ...props } });
+            await wrapper.get('[data-slot=listbox-filter]').setValue(text);
+            return wrapper.findAll('[role=option]').map((o) => o.text());
+        }
+
+        it('folds accents, as contains does', async () => {
+            expect(await filterBy({}, 'zuri')).toEqual(['Zürich']);
+        });
+
+        it('takes filterMatchMode', async () => {
+            expect(await filterBy({ filterMatchMode: 'startsWith' }, 'o')).toEqual([]);
+            expect(await filterBy({ filterMatchMode: 'endsWith' }, 'ON')).toEqual(['London']);
+            expect(await filterBy({ filterMatchMode: 'equals' }, 'rome')).toEqual(['Rome']);
+        });
+
+        it('lowercases with filterLocale', async () => {
+            // Under Turkish a capital I lowercases to a dotless ı, so "istanbul" no longer matches Istanbul.
+            expect(await filterBy({}, 'istanbul')).toEqual(['Istanbul']);
+            expect(await filterBy({ filterLocale: 'tr' }, 'istanbul')).toEqual([]);
+        });
+
+        it('searches filterFields instead of the label when given', async () => {
+            expect(await filterBy({ filterFields: ['code'] }, 'ldn')).toEqual(['London']);
+        });
+    });
+
     it('filters options from the filter input', async () => {
         const wrapper = mount(Listbox, { props: { modelValue: null, options, optionLabel: 'name', filter: true } });
         await wrapper.get('[data-slot=listbox-filter]').setValue('lon');
