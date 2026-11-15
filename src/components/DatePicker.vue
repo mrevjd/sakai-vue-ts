@@ -6,6 +6,7 @@
     import DatePickerPanel from '@/components/date-picker/DatePickerPanel.vue';
     import PopoverContentId from '@/components/date-picker/PopoverContentId.vue';
     import { viewDateFor, type DatePickerView } from '@/components/date-picker/datePickerView';
+    import { useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { cn } from '@/lib/utils';
     import { formatDate, parseDate } from '@/utils/dateFormat';
 
@@ -13,6 +14,10 @@
     // the calendar on focus (showOnFocus), with an optional button beside it (showIcon), or the calendar alone
     // (inline). Text that does not parse stays as typed until blur puts the formatted model back; every model change,
     // a typed one included, shows the formatted model at once, as PrimeVue 4.5.5's InputText does when run.
+    // PrimeVue's DatePicker sets inheritAttrs false and puts the attributes on its root (ptmi('root')); the
+    // Popover here renders no element of its own, so they are bound to the root explicitly.
+    defineOptions({ inheritAttrs: false });
+
     const props = withDefaults(
         defineProps<{
             showIcon?: boolean;
@@ -118,7 +123,7 @@
             case 'ArrowDown':
                 if (open.value) {
                     event.preventDefault();
-                    panel.value?.focusInitialCell();
+                    panel.value?.trapFocus(event);
                 } else show();
                 break;
             case 'Escape':
@@ -161,6 +166,17 @@
         field()?.focus();
     }
 
+    // Alt+ArrowUp in the day grid. PrimeVue 4.5.5 hides the overlay and leaves focus on the page body (run in
+    // jsdom); the field gets it back here instead, as after Escape. Focus first: focusing reopens (showOnFocus).
+    function onPanelClose(): void {
+        if (props.inline) return;
+        field()?.focus();
+        hide();
+    }
+
+    // PrimeVue's ConnectedOverlayScrollHandler and resize listener, bound while the overlay is open.
+    useHideOnScrollOrResize(container, open, hide);
+
     // PrimeVue's onDateSelect: a single pick sets the model (again, for the chosen day), refocuses the field, and
     // hides the overlay 150 ms later, so the new selection shows before it goes.
     function onSelect(date: Date): void {
@@ -189,13 +205,13 @@
 </script>
 
 <template>
-    <div v-if="props.inline" :class="cn('inline-flex flex-col gap-2 rounded-lg border border-border bg-card p-2', props.class)" data-slot="date-picker" data-inline="true">
-        <DatePickerPanel v-model:view-date="viewDate" v-model:view="view" :model-value="model" :disabled="props.disabled" :show-button-bar="props.showButtonBar" @select="onSelect" @clear="clear" />
+    <div v-if="props.inline" v-bind="$attrs" :class="cn('inline-flex flex-col gap-2 rounded-lg border border-border bg-card p-2', props.class)" data-slot="date-picker" data-inline="true">
+        <DatePickerPanel v-model:view-date="viewDate" v-model:view="view" :model-value="model" :disabled="props.disabled" :show-button-bar="props.showButtonBar" @select="onSelect" @clear="clear" @close="onPanelClose" />
     </div>
     <Popover v-else v-model:open="open">
         <PopoverContentId :id="panelId" />
         <PopoverAnchor as-child>
-            <div ref="container" :class="cn('relative inline-flex w-full', props.class)" data-slot="date-picker">
+            <div ref="container" v-bind="$attrs" :class="cn('relative inline-flex w-full', props.class)" data-slot="date-picker">
                 <!-- inputmode none and the combobox attributes are PrimeVue's own, as rendered by its DatePicker. -->
                 <input
                     type="text"
@@ -247,7 +263,7 @@
             @interact-outside="onInteractOutside"
             @escape-key-down="onEscapeInPanel"
         >
-            <DatePickerPanel ref="panel" v-model:view-date="viewDate" v-model:view="view" :model-value="model" :disabled="props.disabled" :show-button-bar="props.showButtonBar" @select="onSelect" @clear="clear" />
+            <DatePickerPanel ref="panel" v-model:view-date="viewDate" v-model:view="view" :model-value="model" :disabled="props.disabled" :show-button-bar="props.showButtonBar" overlay @select="onSelect" @clear="clear" @close="onPanelClose" />
         </PopoverContent>
     </Popover>
 </template>

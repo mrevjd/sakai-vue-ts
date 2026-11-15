@@ -5,8 +5,8 @@ import { tracked } from './tracked';
 
 // Shared by the DatePicker test files. Each mounts into document.body, because the overlay is teleported there.
 
-export function mountDatePicker(props: Record<string, unknown> = {}): VueWrapper {
-    return tracked(mount(DatePicker, { props: { modelValue: null, ...props }, attachTo: document.body }));
+export function mountDatePicker(props: Record<string, unknown> = {}, attachTo: Element = document.body): VueWrapper {
+    return tracked(mount(DatePicker, { props: { modelValue: null, ...props }, attachTo }));
 }
 
 export function slot(name: string): HTMLElement {
@@ -58,6 +58,11 @@ export async function click(element: Element, init: MouseEventInit = {}): Promis
 
 export const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The visible text: a cell's hidden live region (PrimeVue's p-hidden-accessible copy of the day, month or year)
+// is left out.
 export function text(element: Element | null | undefined): string | undefined {
-    return element?.textContent?.trim();
+    if (!element) return undefined;
+    const copy = element.cloneNode(true) as Element;
+    for (const live of copy.querySelectorAll('[data-slot=date-picker-live]')) live.remove();
+    return copy.textContent?.trim();
 }

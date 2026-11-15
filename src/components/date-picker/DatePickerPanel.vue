@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import { CalendarDate, isSameMonth } from '@internationalized/date';
+    import { CalendarDate, isSameDay, isSameMonth } from '@internationalized/date';
     import { CalendarRoot, type DateValue } from 'reka-ui';
     import { computed, nextTick, ref, watch } from 'vue';
     import { Button } from '@/components/ui/button';
@@ -7,16 +7,23 @@
     import { IconAngleLeft, IconAngleRight } from '@/components/icons';
     import { DAY_NAMES_MIN, MONTH_NAMES, MONTH_NAMES_SHORT } from '@/utils/dateFormat';
     import { decadeOf, navigate, toCalendarDate, toLocalDate, viewDateFor, weekDayNames, type DatePickerView } from './datePickerView';
+    import { onDayGridKeydown } from './dayGridKeys';
+    import { trapFocus } from './focusTrap';
 
     // PrimeVue's DatePicker panel: navigators either side of the month and year buttons, then the day grid, the
-    // month view or the year view. Reka supplies the day grid and its keyboard; the header, the two views and the
-    // view state are PrimeVue's (switchToMonthView, switchToYearView, onMonthSelect, onYearSelect, navBackward,
-    // navForward, onMonthCellKeydown, onYearCellKeydown).
-    const props = withDefaults(defineProps<{ modelValue: Date | null; disabled?: boolean; showButtonBar?: boolean }>(), { disabled: false, showButtonBar: false });
+    // month view or the year view. Reka supplies the day grid with Enter and Space; the header, the two views, the
+    // view state and the rest of the keyboard are PrimeVue's (switchToMonthView, switchToYearView, onMonthSelect,
+    // onYearSelect, navBackward, navForward, onDateCellKeydown, onMonthCellKeydown, onYearCellKeydown, trapFocus).
+    // `overlay` is set when the panel is the popover's, where Tab is trapped.
+    const props = withDefaults(defineProps<{ modelValue: Date | null; disabled?: boolean; showButtonBar?: boolean; overlay?: boolean }>(), {
+        disabled: false,
+        showButtonBar: false,
+        overlay: false
+    });
     // PrimeVue's currentMonth and currentYear (held as Reka's placeholder, whose day is the grid's tabbable cell) and currentView.
     const viewDate = defineModel<CalendarDate>('viewDate', { required: true });
     const view = defineModel<DatePickerView>('view', { required: true });
-    const emit = defineEmits<{ select: [date: Date]; clear: [] }>();
+    const emit = defineEmits<{ select: [date: Date]; clear: []; close: [] }>();
 
     // PrimeVue's firstDayOfWeek in its default locale.
     const FIRST_DAY_OF_WEEK = 0;
@@ -45,6 +52,11 @@
 
     function isOutside(day: DateValue, month: DateValue): boolean {
         return !isSameMonth(day, month);
+    }
+
+    // PrimeVue's isSelected for a day cell, other-month cells included, which carries the hidden live region.
+    function isPicked(day: DateValue): boolean {
+        return calendarValue.value !== undefined && isSameDay(day, calendarValue.value);
     }
 
     function isMonthSelected(index: number): boolean {
@@ -79,8 +91,12 @@
         else cells('date-picker-year')[tabbableYear.value]?.focus();
     }
 
-    // The field's ArrowDown (PrimeVue's trapFocus from outside the panel) lands on the view's one tabbable cell.
-    defineExpose({ focusInitialCell });
+    // The field's ArrowDown when open is PrimeVue's trapFocus from outside the panel: the view's tabbable cell.
+    defineExpose({
+        trapFocus: (event: KeyboardEvent) => {
+            if (root.value) trapFocus(root.value, event);
+        }
+    });
 
     // PrimeVue refocuses after a view switch only when focus has left the panel, which happens when the button
     // that switched it is no longer rendered (the month button in the month view, a picked month or year cell).
@@ -94,6 +110,36 @@
     function nav(direction: -1 | 1, shiftKey: boolean): void {
         if (props.disabled) return;
         viewDate.value = navigate(view.value, viewDate.value, direction, shiftKey, props.modelValue);
+    }
+
+    // The day the grid's arrow keys reach becomes Reka's placeholder, so it is also the one tab stop.
+    function focusDay(trigger: HTMLElement): void {
+        const [year, month, day] = (trigger.getAttribute('data-value') ?? '').split('-').map(Number);
+        if (year && month && day) viewDate.value = new CalendarDate(year, month, day);
+        trigger.focus();
+    }
+
+    // PrimeVue's updateFocus after a keyboard page: the new grid's last selectable day going back, its first going on.
+    async function pageDays(direction: -1 | 1, shiftKey: boolean): Promise<void> {
+        if (props.disabled) return;
+        nav(direction, shiftKey);
+        await nextTick();
+        const days = [...(root.value?.querySelectorAll<HTMLElement>('[data-slot=calendar-cell-trigger]:not([data-disabled])') ?? [])];
+        const target = direction === -1 ? days[days.length - 1] : days[0];
+        if (target) focusDay(target);
+    }
+
+    // Capture, so these keys never reach Reka's own day-cell handler, which would move by a day or a week.
+    function onKeydownCapture(event: KeyboardEvent): void {
+        if (view.value !== 'date' || props.disabled) return;
+        const handled = onDayGridKeydown(event, { focus: focusDay, page: (direction, shiftKey) => void pageDays(direction, shiftKey), close: () => emit('close') });
+        if (handled) event.stopPropagation();
+    }
+
+    // PrimeVue traps Tab on every cell and button of its overlay. Not inline: PrimeVue does it there too, where it
+    // leaves no way to Tab out of the calendar (see the task 15 report).
+    function onKeydown(event: KeyboardEvent): void {
+        if (event.code === 'Tab' && props.overlay && root.value) trapFocus(root.value, event);
     }
 
     function onNavClick(event: MouseEvent, direction: -1 | 1): void {
@@ -162,7 +208,7 @@
 </script>
 
 <template>
-    <div ref="root" class="flex flex-col gap-2" data-slot="date-picker-panel">
+    <div ref="root" class="flex flex-col gap-2" data-slot="date-picker-panel" @keydown.capture="onKeydownCapture" @keydown="onKeydown">
         <div class="flex items-center justify-between gap-2" data-slot="date-picker-header">
             <Button type="button" variant="ghost" size="icon-sm" class="rounded-full" :disabled="props.disabled" :aria-label="prevLabel" data-slot="date-picker-prev" @click="onNavClick($event, -1)">
                 <IconAngleLeft />
@@ -209,6 +255,7 @@
                             <!-- Reka leaves an outside day's tabindex unset, which on the vendored button keeps it in
                                  the tab order; PrimeVue's other-month days are never tab stops. -->
                             <CalendarCellTrigger :day="weekDate" :month="month.value" v-bind="isOutside(weekDate, month.value) ? { tabindex: -1 } : {}" />
+                            <div v-if="isPicked(weekDate)" class="sr-only" aria-live="polite" data-slot="date-picker-live">{{ weekDate.day }}</div>
                         </CalendarCell>
                     </CalendarGridRow>
                 </CalendarGridBody>
@@ -229,6 +276,7 @@
                 @keydown="onCellKeydown($event, index, 'date-picker-month')"
             >
                 {{ name }}
+                <span v-if="isMonthSelected(index)" class="sr-only" aria-live="polite" data-slot="date-picker-live">{{ name }}</span>
             </button>
         </div>
 
@@ -246,6 +294,7 @@
                 @keydown="onCellKeydown($event, index, 'date-picker-year')"
             >
                 {{ year }}
+                <span v-if="isYearSelected(year)" class="sr-only" aria-live="polite" data-slot="date-picker-live">{{ year }}</span>
             </button>
         </div>
 
