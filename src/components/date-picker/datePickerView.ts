@@ -14,9 +14,11 @@ export function toLocalDate(date: CalendarDate): Date {
 }
 
 /**
- * The view date for a month, with the day PrimeVue's initFocusableCell would give the grid's one tabbable cell:
+ * The view date for a month, with the day PrimeVue's initFocusableCell means to give the grid's one tabbable cell:
  * the selected day when it is in that month, else today when it is, else the 1st. Reka makes the placeholder's
- * day the tabbable one, so setting the day here gives the same cell.
+ * day the tabbable one, so setting the day here gives that cell. (PrimeVue 4.5.5 looks for the selected day by
+ * `span[data-p-selected="true"]`, an attribute its day cells no longer carry, so when run it skips to today or
+ * the 1st; that miss is not copied.)
  */
 export function viewDateFor(year: number, month: number, selected: Date | null, today: Date = new Date()): CalendarDate {
     if (selected && selected.getFullYear() === year && selected.getMonth() + 1 === month) return new CalendarDate(year, month, selected.getDate());

@@ -1,7 +1,6 @@
 <script setup lang="ts">
-    import { onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
+    import { onBeforeUnmount, onUpdated, ref, shallowRef, useId, watch } from 'vue';
     import { Button } from '@/components/ui/button';
-    import { Input } from '@/components/ui/input';
     import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
     import { IconCalendar } from '@/components/icons';
     import DatePickerPanel from '@/components/date-picker/DatePickerPanel.vue';
@@ -12,8 +11,8 @@
 
     // PrimeVue's DatePicker in single selection: a text field the date can be typed into (manualInput), which opens
     // the calendar on focus (showOnFocus), with an optional button beside it (showIcon), or the calendar alone
-    // (inline). The field is uncontrolled as PrimeVue's is: typing leaves the text alone, and blur or a model change
-    // from outside writes the formatted model back.
+    // (inline). Text that does not parse stays as typed until blur puts the formatted model back; every model change,
+    // a typed one included, shows the formatted model at once, as PrimeVue 4.5.5's InputText does when run.
     const props = withDefaults(
         defineProps<{
             showIcon?: boolean;
@@ -35,8 +34,8 @@
     const panel = ref<InstanceType<typeof DatePickerPanel> | null>(null);
     const panelId = useId();
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
-    // PrimeVue's typeUpdate: the model change a keystroke made must not rewrite the text being typed.
-    let typeUpdate = false;
+    // PrimeVue's selectionStart and selectionEnd: the caret a keystroke left, put back after the text is rewritten.
+    let caret: [number | null, number | null] | null = null;
 
     function field(): HTMLInputElement | null {
         return container.value?.querySelector<HTMLInputElement>('[data-slot=date-picker-input]') ?? null;
@@ -51,8 +50,7 @@
     const viewDate = shallowRef(viewDateOf(model.value));
     watch(model, (value) => {
         viewDate.value = viewDateOf(value);
-        if (!typeUpdate) text.value = formatDate(value, props.dateFormat);
-        typeUpdate = false;
+        text.value = formatDate(value, props.dateFormat);
     });
     watch(
         () => props.dateFormat,
@@ -88,12 +86,19 @@
 
     // PrimeVue's onInput: a whole date (or blank text) becomes the model at once; anything else waits for more typing.
     function onInput(event: Event): void {
-        text.value = (event.target as HTMLInputElement).value;
+        const target = event.target as HTMLInputElement;
+        caret = [target.selectionStart, target.selectionEnd];
+        text.value = target.value;
         const parsed = parseTyped(text.value);
-        if (parsed === undefined) return;
-        typeUpdate = true;
-        model.value = parsed;
+        if (parsed !== undefined) model.value = parsed;
     }
+
+    // PrimeVue's updated hook: rewriting the value moves the caret to the end, so it goes back where it was.
+    onUpdated(() => {
+        const input = field();
+        if (input && caret) [input.selectionStart, input.selectionEnd] = caret;
+        caret = null;
+    });
 
     function onFocus(): void {
         show();
@@ -175,6 +180,12 @@
     }
 
     onBeforeUnmount(() => clearTimeout(hideTimer));
+
+    // The vendored Input's classes on a plain input. Its own v-model keeps the typed text whenever the formatted
+    // model it is given comes out the same as last render, so it could not show "01/05/2027" over a retyped
+    // "1/05/2027"; Vue patches a plain input's value against the element on every render.
+    const inputClass =
+        'dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 disabled:bg-input/50 dark:disabled:bg-input/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base transition-colors focus-visible:ring-3 aria-invalid:ring-3 md:text-sm w-full min-w-0 outline-none placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50';
 </script>
 
 <template>
@@ -186,11 +197,12 @@
         <PopoverAnchor as-child>
             <div ref="container" :class="cn('relative inline-flex w-full', props.class)" data-slot="date-picker">
                 <!-- inputmode none and the combobox attributes are PrimeVue's own, as rendered by its DatePicker. -->
-                <Input
-                    :model-value="text"
+                <input
+                    type="text"
+                    :value="text"
                     :placeholder="props.placeholder"
                     :disabled="props.disabled"
-                    :class="cn('flex-1', props.showIcon && 'rounded-r-none')"
+                    :class="cn(inputClass, 'flex-1', props.showIcon && 'rounded-r-none')"
                     role="combobox"
                     autocomplete="off"
                     aria-autocomplete="none"

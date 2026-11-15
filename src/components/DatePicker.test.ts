@@ -84,20 +84,36 @@ describe('DatePicker field (B69)', () => {
         expect(overlay()).not.toBeNull();
     });
 
-    it('takes a typed date as the model, that local day at midnight, without rewriting the text', async () => {
+    it('takes a typed date as the model, that local day at midnight, leaving a partial date as typed', async () => {
         const wrapper = mountDatePicker();
         input().focus();
         await nextTick();
         await type('11/1');
         expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+        expect(input().value).toBe('11/1');
         await type('1/5/2027');
         const typed = lastEmitted(wrapper) as Date;
         expect(ymd(typed)).toEqual([2027, 1, 5]);
         expect(typed.getHours()).toBe(0);
-        expect(input().value).toBe('1/5/2027');
         // The calendar follows the typed date (updateCurrentMetaData).
         expect(slot('date-picker-select-month').textContent?.trim()).toBe('January');
         expect(slot('date-picker-select-year').textContent?.trim()).toBe('2027');
+    });
+
+    // PrimeVue 4.5.5, run in jsdom: once the text parses, its InputText shows the formatted model ("1/5/2027"
+    // becomes "01/05/2027", and so does the same date typed again as "1/05/2027"), and DatePicker's updated hook
+    // puts the caret back where the keystroke left it. Text that does not parse stays as typed.
+    it('rewrites a whole typed date in the format at once, keeping the caret where it was', async () => {
+        mountDatePicker();
+        input().focus();
+        await type('1/5/2027');
+        expect(input().value).toBe('01/05/2027');
+        expect(input().selectionStart).toBe(8);
+        expect(input().selectionEnd).toBe(8);
+        await type('1/05/2027');
+        expect(input().value).toBe('01/05/2027');
+        await type('1/05/2027x');
+        expect(input().value).toBe('1/05/2027x');
     });
 
     it('reads typed text with the dateFormat in use', async () => {
