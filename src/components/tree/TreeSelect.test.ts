@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
+import { spyListeners } from '@/test/listeners';
 import { withoutTouch } from '@/test/touch';
 import { tracked, unmountTracked } from '@/test/tracked';
 import TreeSelect from './TreeSelect.vue';
@@ -291,5 +292,106 @@ describe('TreeSelect', () => {
         await click(trigger());
         expect(panel()!.querySelector('[data-slot=tree-select-empty]')?.textContent?.trim()).toBe('No available options');
         expect(panel()!.querySelector('[data-slot=tree-empty]')).toBeNull();
+    });
+
+    describe('hidden focusable spans', () => {
+        function spans(): HTMLElement[] {
+            return Array.from(panel()!.querySelectorAll<HTMLElement>('[data-hidden-focusable]'));
+        }
+
+        // PrimeVue's hasFocusableElements leaves the two hidden spans out, so an empty panel lets Tab go on its way.
+        it('lets Tab leave the field when the open panel has nothing to focus', async () => {
+            make({ options: [] });
+            await click(trigger());
+            field().focus();
+            expect((await press(field(), 'Tab')).defaultPrevented).toBe(false);
+        });
+
+        it('forwards focus from the field into the tree at the first span, and from the tree back to the field', async () => {
+            make();
+            await click(trigger());
+            field().focus();
+            spans()[0]!.focus();
+            await settle();
+            expect(focusedLabel()).toBe('Documents');
+            spans()[0]!.focus();
+            await settle();
+            expect(document.activeElement).toBe(field());
+        });
+
+        it('forwards focus from the field to the last focusable element at the last span', async () => {
+            make({ expandedKeys: { '1': true }, modelValue: { '1-0': true } });
+            await click(trigger());
+            field().focus();
+            spans()[1]!.focus();
+            await settle();
+            expect(focusedLabel()).toBe('Meeting');
+        });
+    });
+
+    // PrimeVue's label template renders `label || 'empty'`, hiding it (p-treeselect-label-empty) only while there is no
+    // placeholder and no value; a value whose keys match no option leaves the placeholder, or a visible 'empty'.
+    describe('label', () => {
+        function labelElement(): HTMLElement {
+            return document.body.querySelector<HTMLElement>('[data-slot=tree-select-label]')!;
+        }
+
+        it('renders a hidden "empty" with no placeholder and no value', () => {
+            make({ placeholder: undefined });
+            expect(labelElement().textContent!.trim()).toBe('empty');
+            expect(labelElement().hasAttribute('data-empty')).toBe(true);
+        });
+
+        it('shows "empty" when the value matches no option and there is no placeholder', () => {
+            make({ placeholder: undefined, modelValue: { missing: true } });
+            expect(labelElement().textContent!.trim()).toBe('empty');
+            expect(labelElement().hasAttribute('data-empty')).toBe(false);
+        });
+
+        it('shows the placeholder, marked as one, when the value matches no option', () => {
+            make({ modelValue: { missing: true } });
+            expect(labelElement().textContent!.trim()).toBe('Select Item');
+            expect(labelElement().hasAttribute('data-placeholder')).toBe(true);
+            expect(labelElement().hasAttribute('data-empty')).toBe(false);
+        });
+
+        it('hides the label again after a deselect empties the value', async () => {
+            make({ placeholder: undefined, modelValue: { '1': true } });
+            expect(labelElement().textContent!.trim()).toBe('Events');
+            expect(labelElement().hasAttribute('data-placeholder')).toBe(false);
+            await click(trigger());
+            await click(row('Events'));
+            expect(labelElement().textContent!.trim()).toBe('empty');
+            expect(labelElement().hasAttribute('data-empty')).toBe(true);
+        });
+    });
+
+    describe('listeners', () => {
+        const types = ['click', 'scroll', 'resize'];
+
+        it('removes the outside-click, scroll and resize listeners when the panel closes', async () => {
+            const listeners = spyListeners();
+            try {
+                make();
+                await click(trigger());
+                expect(listeners.added(types, [document, window]).length).toBeGreaterThanOrEqual(2);
+                await press(field(), 'Escape');
+                expect(listeners.leaked(types, [document, window])).toEqual([]);
+            } finally {
+                listeners.restore();
+            }
+        });
+
+        it('removes them when the select unmounts with the panel open', async () => {
+            const listeners = spyListeners();
+            try {
+                const wrapper = make();
+                await click(trigger());
+                wrapper.unmount();
+                expect(listeners.leaked(types, [document, window])).toEqual([]);
+            } finally {
+                listeners.restore();
+            }
+        });
     });
 });

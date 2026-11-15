@@ -144,6 +144,20 @@ describe('Tree keyboard', () => {
         expect(wrapper.emitted('update:expandedKeys')).toHaveLength(2);
     });
 
+    // PrimeVue's onArrowDown walks from a focused toggle as from its item; its onArrowUp walks from the toggle itself,
+    // whose parent row is its own item, so ArrowUp from a toggle lands on that item.
+    it('ArrowDown from a focused toggle moves on from its item, and ArrowUp from one focuses its item', async () => {
+        make({ expandedKeys: { '0': true } });
+        const toggle = node('Documents').querySelector<HTMLElement>('[data-slot=tree-node-toggle]')!;
+        toggle.focus();
+        await press(toggle, 'ArrowDown');
+        expect(focused()).toBe('Work');
+        const homeToggle = node('Home').querySelector<HTMLElement>('[data-slot=tree-node-toggle]')!;
+        homeToggle.focus();
+        await press(homeToggle, 'ArrowUp');
+        expect(focused()).toBe('Home');
+    });
+
     it('Enter and Space select in single mode', async () => {
         const wrapper = make({ selectionMode: 'single' });
         node('Events').focus();

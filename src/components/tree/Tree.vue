@@ -17,7 +17,7 @@
             filterPlaceholder?: string;
             class?: string;
         }>(),
-        { selectionMode: undefined, expandedKeys: null, filter: false, filterPlaceholder: 'Search', class: undefined }
+        { selectionMode: undefined, expandedKeys: null, filter: false, filterPlaceholder: undefined, class: undefined }
     );
 
     const selectionKeysModel = defineModel<TreeSelectionKeys | null>('selectionKeys', { default: null });

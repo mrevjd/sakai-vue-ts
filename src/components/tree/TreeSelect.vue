@@ -3,6 +3,7 @@
     import { IconAngleDown } from '@/components/icons';
     import { useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { cn } from '@/lib/utils';
+    import { isEmptyValue } from '@/utils/fieldSort';
     import { absolutePosition, getOuterWidth, OVERLAY_Z_INDEX, ZIndex } from '@/utils/overlay';
     import Tree from './Tree.vue';
     import { ancestorKeysOfSelected, findNode, IN_TREE_SELECT, selectedKeys, type TreeNodeLike, type TreeSelectionKeys, type TreeSelectionMode } from './model';
@@ -21,7 +22,7 @@
             scrollHeight?: string;
             class?: string;
         }>(),
-        { selectionMode: 'single', placeholder: '', filter: false, expandedKeys: null, scrollHeight: '20rem', class: undefined }
+        { selectionMode: 'single', placeholder: undefined, filter: false, expandedKeys: null, scrollHeight: '20rem', class: undefined }
     );
 
     const model = defineModel<TreeSelectionKeys | null>({ default: null });
@@ -54,6 +55,9 @@
             .filter((text): text is string => Boolean(text));
         return labels.length > 0 ? labels.join(', ') : props.placeholder;
     });
+    // PrimeVue's label template shows `label || 'empty'`, kept hidden (p-treeselect-label-empty) while there is neither
+    // a placeholder nor a value, so the field keeps its height; a value whose keys match no option shows it.
+    const labelEmpty = computed(() => !props.placeholder && isEmptyValue(model.value));
     const emptyOptions = computed(() => !props.options || props.options.length === 0);
 
     // PrimeVue's updateTreeState: a value set from outside (not by a pick in the panel) opens the path to each
@@ -160,7 +164,8 @@
                 }
                 break;
             case 'Tab':
-                if (overlayVisible.value && focusableElements(false).length > 0) {
+                // PrimeVue's hasFocusableElements counts no hidden span, so a panel with nothing to focus lets Tab go.
+                if (overlayVisible.value && focusableElements(true).length > 0) {
                     overlay.value?.querySelector<HTMLElement>('[data-hidden-focusable]')?.focus();
                     event.preventDefault();
                 }
@@ -210,14 +215,7 @@
 <template>
     <div
         ref="container"
-        :class="
-            cn(
-                'relative flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-left text-sm',
-                focused && 'ring-3 ring-ring/50',
-                !selectedKeys(model).length && 'text-muted-foreground',
-                props.class
-            )
-        "
+        :class="cn('relative flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-left text-sm', focused && 'ring-3 ring-ring/50', props.class)"
         data-slot="tree-select-trigger"
         @click="onClick"
     >
@@ -236,7 +234,13 @@
                 @keydown="onKeyDown"
             />
         </div>
-        <span class="truncate" data-slot="tree-select-label">{{ label }}</span>
+        <span
+            :class="cn('truncate', label === props.placeholder && 'text-muted-foreground', labelEmpty && 'invisible overflow-hidden')"
+            :data-placeholder="(label === props.placeholder && label !== undefined) || undefined"
+            :data-empty="labelEmpty || undefined"
+            data-slot="tree-select-label"
+            >{{ label || 'empty' }}</span
+        >
         <div role="button" aria-haspopup="tree" :aria-expanded="overlayVisible" class="flex shrink-0 items-center" data-slot="tree-select-dropdown">
             <IconAngleDown class="size-4 opacity-50" />
         </div>

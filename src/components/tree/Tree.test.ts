@@ -152,6 +152,17 @@ describe('Tree', () => {
             expect(lastSelection(wrapper)).toEqual({ b: true });
         });
 
+        it('toggles a parent from its toggle without selecting it', async () => {
+            const wrapper = make({ selectionMode: 'single' });
+            await click(document.body.querySelector<HTMLElement>('[aria-label="Toggle Documents"]')!);
+            expect(labels()).toEqual(['Documents', 'Work', 'Home', 'Events']);
+            expect(wrapper.emitted('update:selectionKeys')).toBeUndefined();
+            expect(wrapper.emitted('node-select')).toBeUndefined();
+            // The flag the toggle set is spent on its own click, so the next row click selects.
+            await click(row('Documents'));
+            expect(lastSelection(wrapper)).toEqual({ '0': true });
+        });
+
         it('selects a parent from its row body without toggling it', async () => {
             const wrapper = make({ selectionMode: 'single' });
             await click(row('Documents'));
@@ -263,6 +274,23 @@ describe('Tree', () => {
             make({ filter: true, expandedKeys: { '0': true, '0-0': true } });
             await type('WORK');
             expect(labels()).toEqual(['Documents', 'Work', 'Expenses.doc', 'Resume.doc']);
+        });
+
+        it('has no placeholder by default, as PrimeVue (filterPlaceholder null)', () => {
+            make({ filter: true });
+            expect(document.body.querySelector('[data-slot=tree-filter]')!.hasAttribute('placeholder')).toBe(false);
+        });
+
+        // PrimeVue's onFilterKeyup cancels Enter and NumpadEnter, so a tree inside a form does not submit it.
+        it('cancels Enter and NumpadEnter on the filter, and no other key', () => {
+            make({ filter: true });
+            const input = document.body.querySelector<HTMLInputElement>('[data-slot=tree-filter]')!;
+            const keyup = (code: string) => {
+                const event = new KeyboardEvent('keyup', { code, key: code, bubbles: true, cancelable: true });
+                input.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
+            expect([keyup('Enter'), keyup('NumpadEnter'), keyup('KeyA')]).toEqual([true, true, false]);
         });
 
         it('shows the empty message when nothing matches', async () => {
