@@ -79,6 +79,9 @@
         else cells('date-picker-year')[tabbableYear.value]?.focus();
     }
 
+    // The field's ArrowDown (PrimeVue's trapFocus from outside the panel) lands on the view's one tabbable cell.
+    defineExpose({ focusInitialCell });
+
     // PrimeVue refocuses after a view switch only when focus has left the panel, which happens when the button
     // that switched it is no longer rendered (the month button in the month view, a picked month or year cell).
     // Focus resting elsewhere, such as the input while the overlay closes, is left alone.
