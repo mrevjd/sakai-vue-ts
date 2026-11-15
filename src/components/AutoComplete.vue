@@ -1,6 +1,6 @@
 <script setup lang="ts">
     import { ComboboxInput, type AcceptableValue } from 'reka-ui';
-    import { computed, onBeforeUnmount, ref, watch } from 'vue';
+    import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
     import { Combobox, ComboboxAnchor, ComboboxGroup, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
     import { IconAngleDown, IconTimes } from '@/components/icons';
     import { cn } from '@/lib/utils';
@@ -147,9 +147,78 @@
         return sameOption(model.value, option, props.optionLabel);
     }
 
-    function remove(item: unknown): void {
-        if (!Array.isArray(model.value)) return;
-        model.value = model.value.filter((selected) => !sameOption(selected, item, props.optionLabel));
+    // PrimeVue's removeOption: by position, so of two equal chips only the one pressed goes, then back to the input.
+    function removeOption(event: Event, index: number): void {
+        const values = chips();
+        const removed = values[index];
+        model.value = values.filter((_, position) => position !== index);
+        emit('item-unselect', { originalEvent: event, value: removed });
+        emit('option-unselect', { originalEvent: event, value: removed });
+        dirty = true;
+        input()?.focus();
+    }
+
+    // PrimeVue's focusedMultipleOptionIndex: the chip the arrow keys have reached in the chip container, or -1.
+    const focusedChip = ref(-1);
+    const id = useId();
+
+    function chipId(index: number): string {
+        return `${id}_multiple_option_${index}`;
+    }
+
+    // Keys on the input reach the container's handler by bubbling, as PrimeVue's input sits inside its chip list:
+    // ArrowLeft from an empty input focuses the container and lets the same press step onto the last chip, while
+    // every other case stops the event so the container does not act on it as well.
+    function onInputKeydown(event: KeyboardEvent): void {
+        if (props.disabled) {
+            event.preventDefault();
+            return;
+        }
+        if (!props.multiple) return;
+        const target = event.currentTarget as HTMLInputElement;
+        if (event.code === 'ArrowLeft') {
+            if (target.value === '' && chips().length > 0) {
+                anchor.value?.$el.focus();
+                focusedChip.value = chips().length;
+            } else {
+                event.stopPropagation();
+            }
+        } else if (event.code === 'ArrowRight') {
+            event.stopPropagation();
+        } else if (event.code === 'Backspace') {
+            const values = chips();
+            if (values.length > 0 && !target.value) {
+                const removed = values[values.length - 1];
+                model.value = values.slice(0, -1);
+                emit('item-unselect', { originalEvent: event, value: removed });
+                emit('option-unselect', { originalEvent: event, value: removed });
+            }
+            event.stopPropagation();
+        }
+    }
+
+    function onContainerKeydown(event: KeyboardEvent): void {
+        if (!props.multiple) return;
+        if (props.disabled) {
+            event.preventDefault();
+            return;
+        }
+        if (event.code === 'ArrowLeft') {
+            focusedChip.value = focusedChip.value < 1 ? 0 : focusedChip.value - 1;
+        } else if (event.code === 'ArrowRight') {
+            focusedChip.value++;
+            if (focusedChip.value > chips().length - 1) {
+                focusedChip.value = -1;
+                input()?.focus();
+            }
+        } else if (event.code === 'Backspace' && focusedChip.value !== -1) {
+            removeOption(event, focusedChip.value);
+        }
+    }
+
+    // Blur does not bubble, so this fires only when the container itself loses focus, as PrimeVue's ul does.
+    function onContainerBlur(): void {
+        focusedChip.value = -1;
     }
 
     // Reka's own pick toggles a multiple value (so re-clicking a chosen country removed it) and leaves a multiple
@@ -188,10 +257,33 @@
         :by="(a: unknown, b: unknown) => sameOption(a, b, props.optionLabel)"
         @update:open="onOpenRequest"
     >
-        <ComboboxAnchor ref="anchor" :class="cn('flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-background px-2 py-1 text-sm focus-within:ring-2 focus-within:ring-ring', props.class)" data-slot="auto-complete">
-            <span v-for="(item, index) in chips()" :key="`${index}-${labelOf(item, props.optionLabel)}`" class="flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-secondary-foreground" data-slot="auto-complete-chip">
+        <!-- In multiple mode this is PrimeVue's chip container: a horizontal listbox of the chosen values that ArrowLeft from the input moves into. -->
+        <ComboboxAnchor
+            ref="anchor"
+            :class="cn('flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-background px-2 py-1 text-sm outline-none focus-within:ring-2 focus-within:ring-ring', props.class)"
+            :tabindex="props.multiple ? -1 : undefined"
+            :role="props.multiple ? 'listbox' : undefined"
+            :aria-orientation="props.multiple ? 'horizontal' : undefined"
+            :aria-activedescendant="focusedChip !== -1 ? chipId(focusedChip) : undefined"
+            data-slot="auto-complete"
+            @keydown="onContainerKeydown"
+            @blur="onContainerBlur"
+        >
+            <span
+                v-for="(item, index) in chips()"
+                :id="chipId(index)"
+                :key="`${index}-${labelOf(item, props.optionLabel)}`"
+                role="option"
+                :aria-label="labelOf(item, props.optionLabel)"
+                aria-selected="true"
+                :aria-setsize="chips().length"
+                :aria-posinset="index + 1"
+                :data-focused="focusedChip === index || undefined"
+                class="flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-secondary-foreground data-focused:bg-secondary-foreground/15"
+                data-slot="auto-complete-chip"
+            >
                 {{ labelOf(item, props.optionLabel) }}
-                <button type="button" class="rounded-sm hover:bg-secondary-foreground/10" :aria-label="`Remove ${labelOf(item, props.optionLabel)}`" @click.stop="remove(item)"><IconTimes class="size-3" /></button>
+                <button type="button" class="rounded-sm hover:bg-secondary-foreground/10" :aria-label="`Remove ${labelOf(item, props.optionLabel)}`" @click.stop="removeOption($event, index)"><IconTimes class="size-3" /></button>
             </span>
             <!-- Reka's own input, not the vendored one: arrow keys, Home, End and Enter only navigate the list from it, and the vendored wrapper would nest a second bordered box in here. -->
             <ComboboxInput
@@ -202,6 +294,7 @@
                 data-slot="auto-complete-input"
                 @update:model-value="query = $event"
                 @input="onInput"
+                @keydown="onInputKeydown"
                 @focus="onFocus"
                 @blur="onBlur"
             />
