@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import MultiSelect from './MultiSelect.vue';
 import { tracked, unmountTracked } from '@/test/tracked';
@@ -179,6 +179,22 @@ describe('MultiSelect', () => {
             expect(document.body.querySelector('[data-slot=multi-select-content]')!.className).not.toContain('max-h-72');
             await wrapper.setProps({ scrollHeight: '20rem' });
             expect(list.style.maxHeight).toBe('20rem');
+        });
+
+        it('scrolls the option the arrow keys reach into view', async () => {
+            const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+            const wrapper = mountMulti({ filter: true });
+            await open(wrapper);
+            // Reka holds highlight scrolling back until its popper reports itself placed, which takes real frames.
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            const field = filterInput();
+            field.focus();
+            for (let press = 0; press < 3; press++) field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
+            await nextTick();
+            const reached = items().find((item) => item.hasAttribute('data-highlighted'));
+            expect(reached).toBeDefined();
+            expect(scrolled.mock.contexts).toContain(reached);
+            scrolled.mockRestore();
         });
     });
 });
