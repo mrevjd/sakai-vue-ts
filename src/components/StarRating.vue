@@ -1,71 +1,116 @@
+<script lang="ts">
+    // Counts ratings across the module, for the group names below.
+    const ratings = { count: 0 };
+</script>
+
 <script setup lang="ts">
-    import { computed, type ComponentPublicInstance, type HTMLAttributes } from 'vue';
+    import { computed, type HTMLAttributes } from 'vue';
     import { IconStar } from '@/components/icons';
     import { cn } from '@/lib/utils';
 
+    // PrimeVue's Rating (primevue/rating 4.5.5): a native radio per star, visually hidden inside the clickable star,
+    // all sharing one name, so Tab enters on the checked star (the first, or the last going backwards, when none is).
     const props = withDefaults(
         defineProps<{
             stars?: number;
             readonly?: boolean;
             disabled?: boolean;
+            name?: string;
+            onIcon?: string;
+            offIcon?: string;
             class?: HTMLAttributes['class'];
         }>(),
-        { stars: 5, readonly: false, disabled: false, class: undefined }
+        { stars: 5, readonly: false, disabled: false, name: undefined, onIcon: undefined, offIcon: undefined, class: undefined }
     );
+
+    const emit = defineEmits<{
+        change: [event: { originalEvent: Event; value: number | null }];
+        'value-change': [value: number | null];
+        focus: [event: FocusEvent];
+        blur: [event: FocusEvent];
+    }>();
 
     const model = defineModel<number | null>({ default: null });
 
     const inert = computed(() => props.readonly || props.disabled);
     // A non-finite stars count (NaN from a bad template expression, say) would otherwise render an empty group; fall back to the default.
     const values = computed(() => Array.from({ length: Number.isFinite(props.stars) ? Math.max(1, Math.floor(props.stars)) : 5 }, (_, index) => index + 1));
+    // PrimeVue's namex: the name prop, or one unique to this rating across every app on the page (useId restarts per
+    // app), so two ratings never join one radio group.
+    const ownName = `star-rating-${++ratings.count}_name`;
+    const groupName = computed(() => props.name || ownName);
 
-    // Keyed by star value rather than an array ref because Vue does not guarantee array-ref order.
-    const buttons = new Map<number, HTMLButtonElement>();
-
-    function setButton(value: number, el: Element | ComponentPublicInstance | null): void {
-        if (el instanceof HTMLButtonElement) buttons.set(value, el);
-        else buttons.delete(value);
+    function update(event: Event, value: number | null): void {
+        model.value = value;
+        emit('value-change', value);
+        emit('change', { originalEvent: event, value });
     }
 
-    function select(value: number): void {
+    // Clicking the current value again clears the rating, as PrimeVue's onOptionSelect does; then focus goes to the
+    // star's radio, as its onOptionClick does.
+    function onOptionClick(event: MouseEvent, value: number): void {
         if (inert.value) return;
-        // Clicking the current value again clears the rating, as PrimeVue's onOptionSelect does.
-        model.value = model.value === value ? null : value;
+        update(event, model.value === value ? null : value);
+        (event.currentTarget as HTMLElement).querySelector('input')?.focus();
     }
 
+    // A readonly rating's radios stay focusable, but a click (a Space press is one) must not check one natively.
+    function onRadioClick(event: MouseEvent): void {
+        if (inert.value) event.preventDefault();
+    }
+
+    const ARROWS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+    // The browser's own radio-group arrows, as PrimeVue leaves them to it: from the focused star (checked or not) to
+    // the next or previous one, wrapping, checking it and moving focus with it. They are done here so a readonly
+    // rating can refuse them: in PrimeVue the browser checks the next radio of a readonly rating and its change
+    // handler then clears the shown rating.
     function onKeydown(event: KeyboardEvent): void {
-        if (inert.value) return;
-        const current = model.value ?? 0;
-        let next: number | null = null;
-        if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = Math.min(values.value.length, current + 1);
-        if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = Math.max(1, current - 1);
-        if (next === null) return;
-        // Cancel the arrow key even at the ends of the range so the page does not scroll under a focused group.
+        const step = ARROWS[event.key];
+        if (step === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
         event.preventDefault();
-        if (next === current) return;
-        model.value = next;
-        // The ARIA radiogroup pattern moves focus with the checked radio, and the map avoids waiting on a parent to echo the v-model before the tabindex updates.
-        buttons.get(next)?.focus();
+        if (inert.value) return;
+        const radios = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLInputElement>('input[type=radio]')];
+        const from = radios.indexOf(event.target as HTMLInputElement);
+        if (from === -1) return;
+        const next = (from + step + radios.length) % radios.length;
+        radios[next]!.focus();
+        update(event, next + 1);
     }
 </script>
 
 <template>
     <div role="radiogroup" :aria-disabled="props.disabled || undefined" :aria-readonly="props.readonly || undefined" :class="cn('inline-flex items-center gap-1', inert && 'cursor-default', props.class)" data-slot="star-rating" @keydown="onKeydown">
-        <button
+        <div
             v-for="value in values"
             :key="value"
-            :ref="(el) => setButton(value, el)"
-            type="button"
-            role="radio"
-            :aria-checked="model === value"
-            :aria-label="`${value} of ${values.length}`"
             :data-filled="model !== null && value <= model"
-            :tabindex="inert ? -1 : model === value || (model === null && value === 1) ? 0 : -1"
-            :disabled="props.disabled"
-            :class="cn('rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring', inert ? 'cursor-default' : 'cursor-pointer')"
-            @click="select(value)"
+            :class="cn('relative rounded-sm has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring', inert ? 'cursor-default' : 'cursor-pointer')"
+            data-slot="star-rating-option"
+            @click="onOptionClick($event, value)"
         >
-            <IconStar :class="cn('size-5 transition-colors', model !== null && value <= model ? 'fill-primary text-primary' : 'text-muted-foreground')" />
-        </button>
+            <span class="sr-only">
+                <input
+                    type="radio"
+                    :value="value"
+                    :name="groupName"
+                    :checked="model === value"
+                    :disabled="props.disabled"
+                    :readonly="props.readonly"
+                    :aria-label="value === 1 ? '1 star' : `${value} stars`"
+                    @click="onRadioClick"
+                    @focus="emit('focus', $event)"
+                    @blur="emit('blur', $event)"
+                />
+            </span>
+            <slot v-if="model !== null && value <= model" name="onicon" :value="value" :toggleCallback="(event: Event) => update(event, value)">
+                <span v-if="props.onIcon" :class="props.onIcon" />
+                <IconStar v-else class="size-5 fill-primary text-primary transition-colors" />
+            </slot>
+            <slot v-else name="officon" :value="value" :toggleCallback="(event: Event) => update(event, value)">
+                <span v-if="props.offIcon" :class="props.offIcon" />
+                <IconStar v-else class="size-5 text-muted-foreground transition-colors" />
+            </slot>
+        </div>
     </div>
 </template>
