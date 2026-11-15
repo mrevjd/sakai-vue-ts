@@ -101,7 +101,7 @@
         target.value = typeof updater === 'function' ? (updater as (old: T) => T)(target.value) : updater;
     }
 
-    const { treeCheckbox, selectionColumnShown, toggleTreeRowChecked, isTreeRowPartial, treeRowAttrs, treeRowTabindex, onTreeRowClick, onTreeKeydown } = useTreeTable<TData>({
+    const { treeColumnId, treeCheckbox, selectionColumnShown, toggleTreeRowChecked, isTreeRowPartial, treeRowAttrs, treeRowTabindex, onTreeRowClick, onTreeKeydown } = useTreeTable<TData>({
         props,
         rowSelection,
         // Annotated, or the table's inferred type would depend on the columns this call decides.
@@ -216,9 +216,6 @@
         commit: (next) => table.setColumnFilters(next),
         resetOn: [() => columnFilters.value, globalFilter]
     });
-
-    // A tree row's toggle, indent and checkbox belong in the first data column, as in PrimeVue's expander column.
-    const treeCellIndex = 0;
 
     watch(
         () => props.pageSize,
@@ -416,7 +413,7 @@
                                     @keydown="onRowKeydown($event, row)"
                                 >
                                     <TableCell
-                                        v-for="(cell, cellIndex) in row.getVisibleCells()"
+                                        v-for="cell in row.getVisibleCells()"
                                         :key="cell.id"
                                         :class="
                                             cn(
@@ -429,7 +426,7 @@
                                         :style="pinStyle(cell.column, hasFrozen)"
                                     >
                                         <DataTableTreeCell
-                                            v-if="props.subRowsKey && cellIndex === treeCellIndex"
+                                            v-if="cell.column.id === treeColumnId()"
                                             :level="row.depth"
                                             :indentation="props.indentation"
                                             :leaf="!row.getCanExpand()"

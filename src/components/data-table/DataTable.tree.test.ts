@@ -108,6 +108,24 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
         expect(row('Documents').querySelectorAll('td')[1]!.querySelector('[role=checkbox]')).toBeNull();
     });
 
+    // PrimeVue renders the toggle and checkbox in the column marked `expander`, wherever it sits.
+    it('puts the tree cell in the column marked expander, not the first one', () => {
+        const sizeFirst = helper.columns([helper.accessor('size', { header: 'Size', enableSorting: false }), helper.accessor('name', { header: 'Name', enableSorting: false, meta: { expander: true } })]);
+        make({ columns: sizeFirst });
+        const [size, name] = Array.from(rows()[0]!.querySelectorAll('td'));
+        expect(size!.querySelector('[data-slot=data-table-row-toggle], [role=checkbox]')).toBeNull();
+        expect(name!.querySelector('[data-slot=data-table-row-toggle]')).not.toBeNull();
+        expect(name!.querySelector('[role=checkbox]')).not.toBeNull();
+    });
+
+    it('keeps the tree cell in its column when another column is pinned before it', () => {
+        const pinnedSize = helper.columns([helper.accessor('name', { header: 'Name', enableSorting: false }), helper.accessor('size', { header: 'Size', enableSorting: false, meta: { frozen: 'left' } })]);
+        make({ columns: pinnedSize });
+        const cells = Array.from(rows()[0]!.querySelectorAll('td'));
+        const withToggle = cells.find((cell) => cell.querySelector('[data-slot=data-table-row-toggle]'));
+        expect(withToggle!.textContent!.trim()).toBe('Documents');
+    });
+
     it('indents by 1rem per level on the toggle, and gives a leaf a hidden toggle so labels line up (B129)', async () => {
         make();
         await expandAll();

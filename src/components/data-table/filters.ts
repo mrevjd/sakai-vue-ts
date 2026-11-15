@@ -50,6 +50,8 @@ export interface DataTableColumnMeta {
     exportHeader?: string;
     /** PrimeVue's exportFooter: the column's cell in the footer row exportCSV writes after the body. */
     exportFooter?: string;
+    /** PrimeVue's Column expander: in a table with sub-rows, the column that holds the toggle, indent and checkbox. */
+    expander?: boolean;
 }
 
 export const DEFAULT_MATCH_MODES: Record<DataTableColumnFilter['type'], MatchMode[]> = {

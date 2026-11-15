@@ -1,6 +1,7 @@
 import type { Row, RowData, RowSelectionState, Table } from '@tanstack/vue-table';
 import { computed, type Ref } from 'vue';
 import type { DataTableFeatures } from './features';
+import type { DataTableColumnMeta } from './filters';
 import { onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
 import { isTreePartialChecked, toggleTreeChecked } from './treeCheckbox';
 
@@ -29,6 +30,16 @@ export function useTreeTable<TData extends RowData>({ props, rowSelection, table
     // counts as selected (highlighted).
     const treeCheckbox = computed(() => props.selectable && isTree.value);
     const selectionColumnShown = computed(() => props.selectable && !treeCheckbox.value);
+
+    // PrimeVue's expander column holds the toggle, indent and checkbox. Without one PrimeVue shows no toggle at all;
+    // here the first data column takes the part instead, by definition order, so pinning cannot move it. A function,
+    // not a computed: TanStack's memoised column lists are not Vue dependencies, so a computed could go stale.
+    function treeColumnId(): string | undefined {
+        if (!isTree.value) return undefined;
+        const columns = table().getAllLeafColumns();
+        const expander = columns.find((column) => (column.columnDef.meta as DataTableColumnMeta | undefined)?.expander);
+        return (expander ?? columns.find((column) => !column.id.startsWith('__')))?.id;
+    }
 
     // The tree checkbox works on the full rows, as PrimeVue's propagation walks node.children, not the rendered rows.
     function coreRow(row: TreeRowModel<TData>): TreeRowModel<TData> {
@@ -69,5 +80,5 @@ export function useTreeTable<TData extends RowData>({ props, rowSelection, table
         onTreeRowKeydown(event, { depth: row.depth, expanded: row.getIsExpanded(), checkable: props.selectable, toggleChecked: () => toggleTreeRowChecked(row) });
     }
 
-    return { isTree, treeCheckbox, selectionColumnShown, toggleTreeRowChecked, isTreeRowPartial, treeRowAttrs, treeRowTabindex, onTreeRowClick, onTreeKeydown };
+    return { isTree, treeColumnId, treeCheckbox, selectionColumnShown, toggleTreeRowChecked, isTreeRowPartial, treeRowAttrs, treeRowTabindex, onTreeRowClick, onTreeKeydown };
 }
