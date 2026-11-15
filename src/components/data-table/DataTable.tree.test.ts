@@ -328,6 +328,19 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
             expect(rows()).toHaveLength(3);
         });
 
+        // PrimeVue's d_expandedKeys is untouched by data or filter changes; TreeDoc's data arrives after mount.
+        it('keeps expandedKeys when the data arrives later, is replaced, or a global filter is typed, with no emit', async () => {
+            const wrapper = make({ data: [], expandedKeys: { '0': true } });
+            await wrapper.setProps({ data });
+            await nextTick();
+            expect(rows().map((tr) => tr.querySelector('td')!.textContent!.trim())).toEqual(['Documents', 'Work', 'Home', 'Readme.md', 'Events']);
+            await wrapper.setProps({ data: [...data] });
+            await wrapper.setProps({ globalFilter: 'o' });
+            await nextTick();
+            expect(rows().map((tr) => tr.querySelector('td')!.textContent!.trim())).toContain('Work');
+            expect(wrapper.emitted('update:expandedKeys')).toBeUndefined();
+        });
+
         it('still lists the checked rows in v-model:selection', async () => {
             const wrapper = make();
             await click(checkbox('Events'));

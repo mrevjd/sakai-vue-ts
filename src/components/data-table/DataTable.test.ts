@@ -814,6 +814,22 @@ describe('DataTable', () => {
         expect(wrapper.findAll('tbody tr')[0]!.findAll('td')[0]!.attributes('data-pinned')).toBe('left');
     });
 
+    // PrimeVue's expandedRows is the page's prop, untouched by a data or filter change; TanStack's grouped row model
+    // would otherwise reset the expansion whenever the rows change.
+    it('keeps an expanded row expanded when the data is replaced or a global filter is typed', async () => {
+        const wrapper = mount(DataTable<Product>, {
+            props: { columns, data: products, rowKey: 'id', expandable: true },
+            slots: { expansion: `<template #expansion="{ row }"><div data-testid="expansion">Orders for {{ row.name }}</div></template>` }
+        });
+        await wrapper.findAll('[aria-label="Expand row"]')[1]!.trigger('click');
+        await wrapper.setProps({ data: [...products] });
+        await nextTick();
+        expect(wrapper.findAll('[data-testid=expansion]').map((e) => e.text())).toEqual(['Orders for apple']);
+        await wrapper.setProps({ globalFilter: 'p' });
+        await nextTick();
+        expect(wrapper.findAll('[data-testid=expansion]').map((e) => e.text())).toEqual(['Orders for apple']);
+    });
+
     it('renders the expansion slot for expanded rows and toggles all rows', async () => {
         const wrapper = mount(DataTable<Product>, {
             props: { columns, data: products, rowKey: 'id', expandable: true },

@@ -215,6 +215,9 @@
         // TanStack would go back to page 1 on any filter, sort or data change. PrimeVue does so only on a header sort
         // and a menu Apply or Clear, so those reset the page by hand and the clamp below covers a page that empties.
         autoResetPageIndex: false,
+        // The grouped row model, always registered, would also reset the expansion when the rows change (new data, a
+        // filter). PrimeVue's expandedRows and TreeTable's d_expandedKeys stay as they are.
+        autoResetExpanded: false,
         onSortingChange: (updater) => {
             apply(sorting, updater);
             resetPage();
