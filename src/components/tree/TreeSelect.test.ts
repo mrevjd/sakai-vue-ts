@@ -256,6 +256,18 @@ describe('TreeSelect', () => {
             expect(document.activeElement).toBe(outside);
         });
 
+        // PrimeVue's hide() focuses the field, so a click on something that takes no focus leaves it on the field.
+        it('returns focus to the field after a click outside on something that takes no focus', async () => {
+            make();
+            const heading = document.createElement('div');
+            document.body.appendChild(heading);
+            await click(trigger());
+            (document.activeElement as HTMLElement).blur();
+            await click(heading);
+            expect(panel()).toBeNull();
+            expect(document.activeElement).toBe(field());
+        });
+
         it('closes when the window resizes', async () => {
             make();
             await click(trigger());

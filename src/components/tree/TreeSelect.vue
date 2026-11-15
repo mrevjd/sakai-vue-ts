@@ -172,12 +172,13 @@
         if (event.code === 'Escape') hide();
     }
 
-    // PrimeVue closes on a click outside the field and the panel. Its hide() would then focus the field, taking focus
-    // from whatever the click just focused; the panel closes here without that.
+    // PrimeVue closes on a click outside the field and the panel, and its hide() focuses the field even when the click
+    // focused another control, taking focus from it. The field takes focus here only when the click left none.
     function onOutsideClick(event: MouseEvent): void {
         const target = event.target as Node;
         if (!overlayVisible.value || container.value?.contains(target) || overlay.value?.contains(target)) return;
         overlayVisible.value = false;
+        if (!document.activeElement || document.activeElement === document.body) focusInput.value?.focus();
     }
 
     useHideOnScrollOrResize(container, overlayVisible, hide);
