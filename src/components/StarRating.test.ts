@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
+import { h } from 'vue';
 import { tracked, unmountTracked } from '@/test/tracked';
 import StarRating from './StarRating.vue';
 
@@ -8,8 +9,9 @@ import StarRating from './StarRating.vue';
 // wrapping at both ends, and from no rating the focused first star moves on to star 2 (Left goes to star 5).
 const radios = (wrapper: ReturnType<typeof mountRating>) => wrapper.findAll('input[type=radio]').map((radio) => radio.element as HTMLInputElement);
 
-function mountRating(props: Record<string, unknown>) {
-    return tracked(mount(StarRating, { props, attachTo: document.body }));
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mountRating(props: Record<string, unknown>, slots: Record<string, (scope: any) => unknown> = {}) {
+    return tracked(mount(StarRating, { props, slots, attachTo: document.body }));
 }
 
 function key(target: HTMLElement, name: string): KeyboardEvent {
@@ -105,6 +107,47 @@ describe('StarRating', () => {
         expect(radios(wrapper).every((input) => input.disabled)).toBe(true);
         await wrapper.findAll('[data-slot=star-rating-option]')[0]!.trigger('click');
         expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    });
+
+    it('renders the stars count it is given', () => {
+        expect(radios(mountRating({ modelValue: null, stars: 10 }))).toHaveLength(10);
+    });
+
+    it('draws onIcon and offIcon classes in place of the stars', () => {
+        const wrapper = mountRating({ modelValue: 2, onIcon: 'my-on', offIcon: 'my-off' });
+        expect(wrapper.findAll('span.my-on')).toHaveLength(2);
+        expect(wrapper.findAll('span.my-off')).toHaveLength(3);
+    });
+
+    // PrimeVue's onicon and officon slots get the star's value and a toggleCallback that runs its onChange, which goes
+    // through onOptionSelect: an already selected star is cleared.
+    it('gives the icon slots the value and a toggleCallback that selects, or clears the selected star', async () => {
+        const wrapper = mountRating(
+            { modelValue: 2 },
+            {
+                onicon: ({ value, toggleCallback }: { value: number; toggleCallback: (event: Event) => void }) => h('i', { 'data-on': value, onClick: (event: Event) => (event.stopPropagation(), toggleCallback(event)) }),
+                officon: ({ value, toggleCallback }: { value: number; toggleCallback: (event: Event) => void }) => h('i', { 'data-off': value, onClick: (event: Event) => (event.stopPropagation(), toggleCallback(event)) })
+            }
+        );
+        expect(wrapper.findAll('[data-on]').map((icon) => icon.attributes('data-on'))).toEqual(['1', '2']);
+        expect(wrapper.findAll('[data-off]').map((icon) => icon.attributes('data-off'))).toEqual(['3', '4', '5']);
+        await wrapper.get('[data-off="4"]').trigger('click');
+        expect(last(wrapper)).toBe(4);
+        await wrapper.setProps({ modelValue: 4 });
+        await wrapper.get('[data-on="4"]').trigger('click');
+        expect(last(wrapper)).toBeNull();
+    });
+
+    it('emits focus and blur from its radios, and change and value-change with each new value', async () => {
+        const wrapper = mountRating({ modelValue: null });
+        const inputs = radios(wrapper);
+        inputs[0]!.focus();
+        key(inputs[0]!, 'ArrowRight');
+        inputs[1]!.blur();
+        expect(wrapper.emitted('focus')!.length).toBeGreaterThanOrEqual(1);
+        expect(wrapper.emitted('blur')!.length).toBeGreaterThanOrEqual(1);
+        expect(wrapper.emitted('change')!.at(-1)![0]).toMatchObject({ value: 2 });
+        expect(wrapper.emitted('value-change')).toEqual([[2]]);
     });
 
     it('falls back to five stars when stars is not a finite number', () => {

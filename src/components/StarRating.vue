@@ -46,11 +46,17 @@
         emit('change', { originalEvent: event, value });
     }
 
-    // Clicking the current value again clears the rating, as PrimeVue's onOptionSelect does; then focus goes to the
-    // star's radio, as its onOptionClick does.
-    function onOptionClick(event: MouseEvent, value: number): void {
+    // PrimeVue's onOptionSelect: choosing the current value again clears the rating. The icon slots' toggleCallback
+    // runs it too; PrimeVue's has no readonly or disabled check there, which this keeps as for a click.
+    function toggle(event: Event, value: number): void {
         if (inert.value) return;
         update(event, model.value === value ? null : value);
+    }
+
+    // Then focus goes to the star's radio, as PrimeVue's onOptionClick does.
+    function onOptionClick(event: MouseEvent, value: number): void {
+        if (inert.value) return;
+        toggle(event, value);
         (event.currentTarget as HTMLElement).querySelector('input')?.focus();
     }
 
@@ -103,11 +109,11 @@
                     @blur="emit('blur', $event)"
                 />
             </span>
-            <slot v-if="model !== null && value <= model" name="onicon" :value="value" :toggleCallback="(event: Event) => update(event, value)">
+            <slot v-if="model !== null && value <= model" name="onicon" :value="value" :toggleCallback="(event: Event) => toggle(event, value)">
                 <span v-if="props.onIcon" :class="props.onIcon" />
                 <IconStar v-else class="size-5 fill-primary text-primary transition-colors" />
             </slot>
-            <slot v-else name="officon" :value="value" :toggleCallback="(event: Event) => update(event, value)">
+            <slot v-else name="officon" :value="value" :toggleCallback="(event: Event) => toggle(event, value)">
                 <span v-if="props.offIcon" :class="props.offIcon" />
                 <IconStar v-else class="size-5 text-muted-foreground transition-colors" />
             </slot>
