@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { computed, ref } from 'vue';
     import { cn } from '@/lib/utils';
-    import { angleToValue, clampStep, knobArc } from './knob-math';
+    import { angleToValue, knobArc } from './knob-math';
 
     const props = withDefaults(
         defineProps<{
@@ -13,7 +13,7 @@
             valueColor?: string;
             rangeColor?: string;
             textColor?: string;
-            valueTemplate?: string;
+            valueTemplate?: string | ((value: number) => string);
             readonly?: boolean;
             disabled?: boolean;
             showValue?: boolean;
@@ -22,18 +22,21 @@
         { min: 0, max: 100, step: 1, size: 100, strokeWidth: 14, valueColor: 'var(--primary)', rangeColor: 'var(--muted)', textColor: 'var(--foreground)', valueTemplate: '{value}', readonly: false, disabled: false, showValue: true, class: undefined }
     );
 
+    const emit = defineEmits<{ change: [value: number] }>();
     const model = defineModel<number>({ default: 0 });
     const inert = computed(() => props.readonly || props.disabled);
     const radius = 40;
     // The arc, label and ARIA all read the clamped value so a bound value outside the range never
-    // reports beyond aria-valuemin/max; the model itself is only rewritten by user interaction.
-    const displayValue = computed(() => clampStep(model.value, props.min, props.max, props.step));
+    // reports beyond aria-valuemin/max; the model itself is only rewritten by user interaction. A value off the
+    // step grid shows as it is, as in PrimeVue.
+    const displayValue = computed(() => Math.min(props.max, Math.max(props.min, model.value)));
     const arc = computed(() => knobArc({ value: displayValue.value, min: props.min, max: props.max, radius }));
-    const label = computed(() => props.valueTemplate.replace('{value}', String(displayValue.value)));
+    // PrimeVue's valueToDisplay: every {value} in a string template, or the template's result when it is a function.
+    const label = computed(() => (typeof props.valueTemplate === 'string' ? props.valueTemplate.replace(/{value}/g, String(displayValue.value)) : props.valueTemplate(displayValue.value)));
 
-    function set(value: number): void {
-        const next = clampStep(value, props.min, props.max, props.step);
-        if (next !== model.value) model.value = next;
+    // PrimeVue's updateModelValue, for the keys: held to min and max, not snapped to the step grid.
+    function setFromKey(value: number): void {
+        model.value = Math.min(props.max, Math.max(props.min, value));
     }
 
     const svg = ref<SVGSVGElement | null>(null);
@@ -44,8 +47,11 @@
         if (!rect) return;
         const dx = event.clientX - rect.left - rect.width / 2;
         const dy = rect.height / 2 - (event.clientY - rect.top);
+        // A pointer value is snapped to the step grid, as PrimeVue's updateModel does, and emits change.
         const value = angleToValue(Math.atan2(dy, dx), props.min, props.max, props.step);
-        if (value !== undefined) set(value);
+        if (value === undefined) return;
+        model.value = value;
+        emit('change', value);
     }
 
     function onPointerDown(event: PointerEvent): void {
@@ -63,12 +69,13 @@
         dragging = false;
     }
 
+    // PrimeVue's onKeyDown: the arrows add or take the step, PageUp and PageDown a fixed 10.
     function onKeydown(event: KeyboardEvent): void {
         if (inert.value) return;
-        const steps: Record<string, number> = { ArrowUp: props.step, ArrowRight: props.step, ArrowDown: -props.step, ArrowLeft: -props.step, PageUp: props.step * 10, PageDown: -props.step * 10 };
-        if (event.key === 'Home') set(props.min);
-        else if (event.key === 'End') set(props.max);
-        else if (event.key in steps) set(model.value + steps[event.key]!);
+        const steps: Record<string, number> = { ArrowUp: props.step, ArrowRight: props.step, ArrowDown: -props.step, ArrowLeft: -props.step, PageUp: 10, PageDown: -10 };
+        if (event.code === 'Home') model.value = props.min;
+        else if (event.code === 'End') model.value = props.max;
+        else if (event.code in steps) setFromKey(model.value + steps[event.code]!);
         else return;
         event.preventDefault();
     }
