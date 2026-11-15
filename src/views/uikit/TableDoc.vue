@@ -13,7 +13,8 @@
     import { Label } from '@/components/ui/label';
     import { NumberField, NumberFieldContent, NumberFieldInput } from '@/components/ui/number-field';
     import { Progress } from '@/components/ui/progress';
-    import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    import SelectContent from '@/components/SelectContent.vue';
+    import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { Slider } from '@/components/ui/slider';
     import { IconCheck, IconCheckCircle, IconFilterSlash, IconLock, IconLockOpen, IconMinus, IconPlus, IconSearch, IconTimes, IconTimesCircle } from '@/components/icons';
     import { CustomerService } from '@/service/CustomerService';
@@ -314,7 +315,7 @@
                         <SelectValue placeholder="Select One" />
                         <SelectClear v-if="value != null" @clear="setValue(null)" />
                     </SelectTrigger>
-                    <SelectContent position="popper" align="start">
+                    <SelectContent>
                         <SelectItem v-for="status in statuses" :key="status" :value="status">
                             <Badge :variant="statusVariant(status)">{{ status }}</Badge>
                         </SelectItem>

@@ -2,7 +2,8 @@
     import { computed, ref, watch } from 'vue';
     import { Button } from '@/components/ui/button';
     import PaginatorJumpInput from '@/components/PaginatorJumpInput.vue';
-    import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    import SelectContent from '@/components/SelectContent.vue';
+    import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { IconAngleDoubleLeft, IconAngleDoubleRight, IconAngleLeft, IconAngleRight } from '@/components/icons';
 
     export interface PaginatorPageState {
@@ -187,13 +188,13 @@
                 <span v-else-if="part === 'CurrentPageReport'" class="px-2 text-sm text-muted-foreground" aria-live="polite" data-testid="data-table-report">{{ report }}</span>
                 <Select v-else-if="part === 'RowsPerPageDropdown' && props.pageSizeOptions?.length" :model-value="String(rows)" :disabled="empty" @update:model-value="changeRows">
                     <SelectTrigger class="w-20" aria-label="Rows per page"><SelectValue /></SelectTrigger>
-                    <SelectContent position="popper" align="start">
+                    <SelectContent>
                         <SelectItem v-for="size in props.pageSizeOptions" :key="size" :value="String(size)">{{ size }}</SelectItem>
                     </SelectContent>
                 </Select>
                 <Select v-else-if="part === 'JumpToPageDropdown'" :model-value="String(current)" :disabled="empty" @update:model-value="changePage(Number($event))">
                     <SelectTrigger class="w-20" aria-label="Jump to page dropdown"><SelectValue /></SelectTrigger>
-                    <SelectContent position="popper" align="start">
+                    <SelectContent>
                         <SelectItem v-for="index in pageCount" :key="index" :value="String(index - 1)">{{ index }}</SelectItem>
                     </SelectContent>
                 </Select>

@@ -5,7 +5,8 @@
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
     import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-    import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    import SelectContent from '@/components/SelectContent.vue';
+    import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { IconFilter, IconPlus, IconTrash } from '@/components/icons';
     import { useHideOnScrollOrResize } from '@/composables/useHideOnScrollOrResize';
     import { cn } from '@/lib/utils';
@@ -85,7 +86,7 @@
             <!-- PrimeVue's operator and match-mode pickers are its Select, so these use the Select used elsewhere. -->
             <Select v-if="multiRule" :model-value="draft.operator" @update:model-value="props.drafts.setOperator(id, $event as FilterOperator)">
                 <SelectTrigger class="w-full" aria-label="Match operator"><SelectValue /></SelectTrigger>
-                <SelectContent position="popper" align="start">
+                <SelectContent>
                     <SelectItem value="and">Match All</SelectItem>
                     <SelectItem value="or">Match Any</SelectItem>
                 </SelectContent>
@@ -93,7 +94,7 @@
             <div v-for="(rule, index) in draft.rules" :key="index" :class="cn('flex flex-col gap-2', multiRule && 'border-b border-border pb-3')" data-slot="data-table-filter-rule">
                 <Select v-if="showModes" :model-value="rule.matchMode" @update:model-value="setMatchMode(index, $event as MatchMode)">
                     <SelectTrigger class="w-full" :aria-label="`Match mode for rule ${index + 1}`"><SelectValue /></SelectTrigger>
-                    <SelectContent position="popper" align="start">
+                    <SelectContent>
                         <SelectItem v-for="mode in modes" :key="mode" :value="mode">{{ MATCH_MODE_LABELS[mode] }}</SelectItem>
                     </SelectContent>
                 </Select>

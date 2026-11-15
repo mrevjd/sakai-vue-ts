@@ -18,7 +18,8 @@
     import { Label } from '@/components/ui/label';
     import { NumberField, NumberFieldContent, NumberFieldDecrement, NumberFieldIncrement, NumberFieldInput } from '@/components/ui/number-field';
     import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-    import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    import SelectContent from '@/components/SelectContent.vue';
+    import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import { Slider } from '@/components/ui/slider';
     import { Switch } from '@/components/ui/switch';
     import Textarea from '@/components/Textarea.vue';
@@ -235,7 +236,7 @@
                 <div class="font-semibold text-xl">Select</div>
                 <Select v-model="dropdownValue">
                     <SelectTrigger class="w-full"><SelectValue placeholder="Select" /></SelectTrigger>
-                    <SelectContent position="popper" align="start">
+                    <SelectContent>
                         <SelectItem v-for="city in dropdownValues" :key="city.code" :value="city.code">{{ city.name }}</SelectItem>
                     </SelectContent>
                 </Select>

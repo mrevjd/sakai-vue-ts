@@ -10,7 +10,8 @@
     import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
-    import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+    import SelectContent from '@/components/SelectContent.vue';
+    import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
     import Textarea from '@/components/Textarea.vue';
     import { showToast } from '@/composables/useToast';
     import { sanitizeHtml } from '@/utils/sanitize';
@@ -165,7 +166,7 @@
                     <Label for="state">State</Label>
                     <Select v-model="dropdownItem">
                         <SelectTrigger id="state" class="w-full"><SelectValue placeholder="Select One" /></SelectTrigger>
-                        <SelectContent position="popper" align="start">
+                        <SelectContent>
                             <SelectItem v-for="option in dropdownItems" :key="option.code" :value="option.code">{{ option.name }}</SelectItem>
                         </SelectContent>
                     </Select>
