@@ -1,0 +1,57 @@
+import { mount, type VueWrapper } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import DatePicker from '@/components/DatePicker.vue';
+import { tracked } from './tracked';
+
+// Shared by the DatePicker test files. Each mounts into document.body, because the overlay is teleported there.
+
+export function mountDatePicker(props: Record<string, unknown> = {}): VueWrapper {
+    return tracked(mount(DatePicker, { props: { modelValue: null, ...props }, attachTo: document.body }));
+}
+
+export function slot(name: string): HTMLElement {
+    const element = document.querySelector<HTMLElement>(`[data-slot=${name}]`);
+    if (!element) throw new Error(`no ${name}`);
+    return element;
+}
+
+export function all(name: string): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>(`[data-slot=${name}]`)];
+}
+
+export function day(value: string): HTMLElement {
+    const cell = document.querySelector<HTMLElement>(`[data-slot=calendar-cell-trigger][data-value="${value}"]`);
+    if (!cell) throw new Error(`no day cell ${value}`);
+    return cell;
+}
+
+export function overlay(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('[data-slot=date-picker-content]');
+}
+
+export async function openOverlay(wrapper: VueWrapper): Promise<void> {
+    await wrapper.get('[data-slot=date-picker-trigger]').trigger('click');
+    await nextTick();
+}
+
+export function lastEmitted(wrapper: VueWrapper): unknown {
+    return wrapper.emitted('update:modelValue')?.at(-1)?.[0];
+}
+
+export function press(element: Element, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true, ...init });
+    element.dispatchEvent(event);
+    return event;
+}
+
+export async function click(element: Element, init: MouseEventInit = {}): Promise<void> {
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+    await nextTick();
+    await nextTick();
+}
+
+export const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function text(element: Element | null | undefined): string | undefined {
+    return element?.textContent?.trim();
+}

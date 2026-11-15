@@ -25,6 +25,8 @@ describe('DatePicker', () => {
         await nextTick();
         const emitted = wrapper.emitted('update:modelValue')!.at(-1)![0] as Date;
         expect(emitted.toDateString()).toBe(new Date().toDateString());
+        // Today is a pick, so the overlay hides 150 ms later (PrimeVue onDateSelect).
+        await new Promise((resolve) => setTimeout(resolve, 200));
         await wrapper.get('[data-slot=date-picker-trigger]').trigger('click');
         await nextTick();
         document.body.querySelector<HTMLButtonElement>('[data-slot=date-picker-clear]')!.click();

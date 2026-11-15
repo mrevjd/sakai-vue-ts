@@ -1,11 +1,10 @@
 <script setup lang="ts">
-    import { CalendarDate, getLocalTimeZone, today, type DateValue } from '@internationalized/date';
-    import { toDate } from 'reka-ui/date';
-    import { computed, ref } from 'vue';
+    import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
     import { Button } from '@/components/ui/button';
-    import { Calendar } from '@/components/ui/calendar';
     import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
     import { IconCalendar } from '@/components/icons';
+    import DatePickerPanel from '@/components/date-picker/DatePickerPanel.vue';
+    import { viewDateFor, type DatePickerView } from '@/components/date-picker/datePickerView';
     import { cn } from '@/lib/utils';
     import { formatDate } from '@/utils/dateFormat';
 
@@ -24,17 +23,35 @@
 
     const model = defineModel<Date | null>({ default: null });
     const open = ref(false);
+    const view = ref<DatePickerView>('date');
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
-    // The vendored Calendar speaks @internationalized/date; the page keeps native Dates, as with PrimeVue.
-    const calendarValue = computed<DateValue | undefined>(() => (model.value ? new CalendarDate(model.value.getFullYear(), model.value.getMonth() + 1, model.value.getDate()) : undefined));
-
-    function onCalendar(value: DateValue | undefined): void {
-        model.value = value ? toDate(value, getLocalTimeZone()) : null;
-        if (!props.inline) open.value = false;
+    // PrimeVue's updateCurrentMetaData: every model change brings the view to the chosen month, or today's.
+    function viewDateOf(value: Date | null) {
+        const shown = value ?? new Date();
+        return viewDateFor(shown.getFullYear(), shown.getMonth() + 1, value);
     }
+    // Shallow: CalendarDate has private fields that a deep ref's unwrapped type drops.
+    const viewDate = shallowRef(viewDateOf(model.value));
+    watch(model, (value) => {
+        viewDate.value = viewDateOf(value);
+    });
 
-    function setToday(): void {
-        onCalendar(today(getLocalTimeZone()));
+    // PrimeVue's onOverlayLeave puts the view back to the day grid for the next opening.
+    watch(open, (isOpen) => {
+        if (!isOpen) view.value = 'date';
+    });
+
+    // PrimeVue's onDateSelect: a single pick sets the model (again, for the chosen day) and hides the overlay
+    // 150 ms later, so the new selection shows before it goes.
+    function onSelect(date: Date): void {
+        if (props.disabled) return;
+        model.value = date;
+        if (props.inline) return;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+            open.value = false;
+        }, 150);
     }
 
     function clear(): void {
@@ -42,16 +59,14 @@
         open.value = false;
     }
 
+    onBeforeUnmount(() => clearTimeout(hideTimer));
+
     const label = computed(() => (model.value ? formatDate(model.value, props.dateFormat) : props.placeholder));
 </script>
 
 <template>
     <div v-if="props.inline" :class="cn('inline-flex flex-col gap-2 rounded-lg border border-border bg-card p-2', props.class)" data-slot="date-picker" data-inline="true">
-        <Calendar :model-value="calendarValue" @update:model-value="onCalendar" />
-        <div v-if="props.showButtonBar" class="flex justify-between">
-            <Button variant="ghost" size="sm" data-slot="date-picker-today" @click="setToday">Today</Button>
-            <Button variant="ghost" size="sm" data-slot="date-picker-clear" @click="clear">Clear</Button>
-        </div>
+        <DatePickerPanel v-model:view-date="viewDate" v-model:view="view" :model-value="model" :disabled="props.disabled" :show-button-bar="props.showButtonBar" @select="onSelect" @clear="clear" />
     </div>
     <Popover v-else v-model:open="open">
         <PopoverTrigger as-child>
@@ -61,11 +76,7 @@
             </Button>
         </PopoverTrigger>
         <PopoverContent align="start" class="w-auto p-2" data-slot="date-picker-content">
-            <Calendar :model-value="calendarValue" @update:model-value="onCalendar" />
-            <div v-if="props.showButtonBar" class="mt-2 flex justify-between border-t border-border pt-2">
-                <Button variant="ghost" size="sm" data-slot="date-picker-today" @click="setToday">Today</Button>
-                <Button variant="ghost" size="sm" data-slot="date-picker-clear" @click="clear">Clear</Button>
-            </div>
+            <DatePickerPanel v-model:view-date="viewDate" v-model:view="view" :model-value="model" :disabled="props.disabled" :show-button-bar="props.showButtonBar" @select="onSelect" @clear="clear" />
         </PopoverContent>
     </Popover>
 </template>
