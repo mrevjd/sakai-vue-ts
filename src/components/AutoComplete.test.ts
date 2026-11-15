@@ -313,6 +313,53 @@ describe('AutoComplete', () => {
         });
     });
 
+    describe('suggestion list', () => {
+        it('caps the items at scrollHeight (14rem by default) in a scrolling list, with no cap on the panel itself', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true });
+            await openWith(wrapper, 'au', countries);
+            const list = panel()!.querySelector<HTMLElement>('[data-slot=auto-complete-list]')!;
+            expect(list).not.toBeNull();
+            expect(list.style.maxHeight).toBe('14rem');
+            expect(list.className).toContain('overflow-auto');
+            expect(Array.from(list.querySelectorAll('[role=option]'))).toEqual(suggestions());
+            // The vendored panel's own 18rem cap with overflow hidden is what clipped the 242 countries.
+            expect(panel()!.className).not.toContain('max-h-72');
+            await wrapper.setProps({ scrollHeight: '20rem' });
+            expect(list.style.maxHeight).toBe('20rem');
+        });
+
+        it('scrolls the suggestion the arrow keys reach into view', async () => {
+            // Reka holds highlight scrolling back until its popper reports itself placed, which takes real frames.
+            vi.useRealTimers();
+            const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            await type(wrapper, 'au');
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            await wrapper.setProps({ suggestions: countries });
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            const field = wrapper.get('input').element;
+            field.focus();
+            field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
+            field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true, cancelable: true }));
+            await nextTick();
+            const reached = suggestions().find((option) => option.hasAttribute('data-highlighted'));
+            expect(reached).toBeDefined();
+            expect(scrolled.mock.contexts).toContain(reached);
+            scrolled.mockRestore();
+        });
+
+        it('marks the suggestions already chosen with the selected style', async () => {
+            const wrapper = mountAuto({ modelValue: [countries[1]], multiple: true });
+            await openWith(wrapper, 'au', countries);
+            const [first, second] = suggestions();
+            expect(first!.getAttribute('aria-selected')).toBe('false');
+            expect(second!.getAttribute('aria-selected')).toBe('true');
+            expect(second!.getAttribute('data-state')).toBe('checked');
+            // PrimeVue's p-autocomplete-option-selected: a style keyed on the checked state, apart from the highlight.
+            expect(second!.className).toMatch(/data-\[state=checked\]:bg-/);
+        });
+    });
+
     describe('picking (PrimeVue onOptionSelect)', () => {
         it('adds a new pick in multiple mode, clears the text and closes the list', async () => {
             const wrapper = mountAuto({ modelValue: [countries[0]], multiple: true });

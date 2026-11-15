@@ -23,9 +23,10 @@
             delay?: number;
             minLength?: number;
             completeOnFocus?: boolean;
+            scrollHeight?: string;
             class?: string;
         }>(),
-        { optionLabel: undefined, multiple: false, dropdown: false, dropdownMode: 'blank', display: 'comma', placeholder: '', disabled: false, delay: 300, minLength: 1, completeOnFocus: false, class: undefined }
+        { optionLabel: undefined, multiple: false, dropdown: false, dropdownMode: 'blank', display: 'comma', placeholder: '', disabled: false, delay: 300, minLength: 1, completeOnFocus: false, scrollHeight: '14rem', class: undefined }
     );
 
     // No `default: null`: Vue only accepts a factory default for an `unknown` model, and unknown already covers undefined.
@@ -312,14 +313,26 @@
                 <IconAngleDown class="size-4" />
             </button>
         </ComboboxAnchor>
-        <ComboboxList class="w-(--reka-combobox-trigger-width) p-1">
-            <!-- PrimeVue's emptySearchMessage; the list opens only for a finished search, so this never shows mid-search. -->
-            <div v-if="props.suggestions.length === 0" class="px-2 py-1.5 text-sm" data-slot="auto-complete-empty">No results found</div>
-            <ComboboxGroup>
-                <ComboboxItem v-for="(item, index) in rekaSuggestions" :key="`${index}-${labelOf(item, props.optionLabel)}`" :value="item" @select="onSelect($event, item)">
-                    <slot name="option" :option="item">{{ labelOf(item, props.optionLabel) }}</slot>
-                </ComboboxItem>
-            </ComboboxGroup>
+        <!-- PrimeVue caps only its list container, at scrollHeight, and lets it scroll; the vendored panel's own 18rem
+             cap with overflow hidden clipped long lists instead, so it is lifted (tailwind-merge drops max-h-72 for
+             max-h-[none], not for max-h-none). -->
+        <ComboboxList class="max-h-[none] w-(--reka-combobox-trigger-width) p-1">
+            <div class="overflow-auto" :style="{ maxHeight: props.scrollHeight }" data-slot="auto-complete-list">
+                <!-- PrimeVue's emptySearchMessage; the list opens only for a finished search, so this never shows mid-search. -->
+                <div v-if="props.suggestions.length === 0" class="px-2 py-1.5 text-sm" data-slot="auto-complete-empty">No results found</div>
+                <ComboboxGroup>
+                    <!-- PrimeVue's p-autocomplete-option-selected marks what is already chosen; the shade itself is Plan 4c's. -->
+                    <ComboboxItem
+                        v-for="(item, index) in rekaSuggestions"
+                        :key="`${index}-${labelOf(item, props.optionLabel)}`"
+                        :value="item"
+                        class="data-[state=checked]:bg-primary/10 data-[state=checked]:text-primary"
+                        @select="onSelect($event, item)"
+                    >
+                        <slot name="option" :option="item">{{ labelOf(item, props.optionLabel) }}</slot>
+                    </ComboboxItem>
+                </ComboboxGroup>
+            </div>
         </ComboboxList>
     </Combobox>
 </template>
