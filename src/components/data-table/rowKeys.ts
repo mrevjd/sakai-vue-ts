@@ -3,6 +3,8 @@
 // on the rows directly, on top of the value bound at render; the same writes are kept here so the tab order (its
 // quirks included) matches the original pages.
 
+import { nextTick } from 'vue';
+
 const SELECTABLE_ROW = 'tr[data-selectable-row]';
 const ROW_TOGGLE = '[data-slot=data-table-row-toggle]';
 
@@ -154,8 +156,13 @@ export function onTreeRowKeydown(event: KeyboardEvent, keys: TreeRowKeys): void 
         case 'ArrowRight':
             if (!toggle) return;
             if (!keys.expanded) toggle.click();
-            // PrimeVue also defers a move to the next row, but that callback reads event.currentTarget after
-            // dispatch, when it is null, so on the original page focus stays on the row.
+            // TreeTableRow then runs its ArrowDown step on the next tick, so focus reaches the first child once it has
+            // rendered, or the next row of one already expanded. A trusted keydown runs that tick before dispatch ends,
+            // while event.currentTarget is still set; the row is captured here so the step works however it is run.
+            void nextTick(() => {
+                const next = row.nextElementSibling as HTMLElement | null;
+                if (next) focusRowChange(row, next);
+            });
             event.preventDefault();
             break;
         case 'ArrowLeft': {

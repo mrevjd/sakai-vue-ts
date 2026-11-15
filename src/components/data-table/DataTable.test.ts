@@ -710,15 +710,31 @@ describe('DataTable', () => {
             wrapper.unmount();
         });
 
-        // PrimeVue also schedules a move to the next row, but reads event.currentTarget after dispatch, when it is
-        // null, so on the original page focus stays on the row that expanded.
-        it('expands with ArrowRight keeping focus, collapses with ArrowLeft, and ArrowLeft on a child focuses its parent', async () => {
+        // TreeTableRow's onArrowRightKey clicks the toggle of a collapsed row, then on the next tick runs its ArrowDown
+        // step. A browser's trusted keydown runs that tick before dispatch ends, so focus moves to the next row, the
+        // first child once it has rendered, and on an already expanded row it still moves (checked in Chromium on
+        // main's TreeDoc).
+        it('ArrowRight expands a collapsed row and moves to its first child, and on an expanded row moves to the next row', async () => {
             const wrapper = mountTree();
             const first = rows(wrapper)[0]!;
             first.focus();
             expect((await press(first, 'ArrowRight')).defaultPrevented).toBe(true);
+            await nextTick();
             expect(rows(wrapper)[1]!.getAttribute('aria-level')).toBe('2');
-            expect(document.activeElement).toBe(first);
+            expect(document.activeElement).toBe(rows(wrapper)[1]);
+            expect([first.tabIndex, rows(wrapper)[1]!.tabIndex]).toEqual([-1, 0]);
+            first.focus();
+            await press(first, 'ArrowRight');
+            await nextTick();
+            expect(rows(wrapper)).toHaveLength(6);
+            expect(document.activeElement).toBe(rows(wrapper)[1]);
+            wrapper.unmount();
+        });
+
+        it('collapses with ArrowLeft, and ArrowLeft on a child focuses its parent', async () => {
+            const wrapper = mountTree();
+            const first = rows(wrapper)[0]!;
+            await wrapper.get('[aria-label="Expand row"]').trigger('click');
             const child = rows(wrapper)[1]!;
             child.focus();
             await press(child, 'ArrowLeft');

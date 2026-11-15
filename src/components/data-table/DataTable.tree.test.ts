@@ -196,6 +196,18 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
     });
 
     describe('row keys with hidden leaf toggles', () => {
+        it('ArrowRight twice expands a row, then its first child, moving focus down each time', async () => {
+            make();
+            row('Documents').focus();
+            await press(row('Documents'), 'ArrowRight');
+            await nextTick();
+            expect(document.activeElement).toBe(row('Work'));
+            await press(row('Work'), 'ArrowRight');
+            await nextTick();
+            expect(document.activeElement).toBe(row('Expenses.doc'));
+            expect(rows().map((tr) => tr.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1, -1]);
+        });
+
         it('ArrowRight on a leaf does nothing', async () => {
             make();
             row('Readme.md').focus();
@@ -212,6 +224,11 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
             row('Invoices.txt').focus();
             await press(row('Invoices.txt'), 'ArrowLeft');
             expect(document.activeElement).toBe(row('Home'));
+            // From Resume.doc the row above is Expenses.doc, a leaf whose hidden toggle does not count.
+            await click(toggle('Work'));
+            row('Resume.doc').focus();
+            await press(row('Resume.doc'), 'ArrowLeft');
+            expect(document.activeElement).toBe(row('Work'));
             row('Readme.md').focus();
             await press(row('Readme.md'), 'ArrowLeft');
             // Readme sits at the root, collapsed: PrimeVue returns for a level 0 row that is not expanded.
