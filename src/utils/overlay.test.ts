@@ -54,6 +54,24 @@ describe('relativePosition', () => {
         relativePosition(overlay, target);
         expect([overlay.style.top, overlay.style.insetInlineStart, overlay.style.transformOrigin]).toEqual(['-166px', '-69px', 'bottom']);
     });
+
+    it('pulls an overlay wider than the viewport back to the viewport left edge', () => {
+        const target = document.createElement('input');
+        const overlay = document.createElement('div');
+        box(target, { top: 100, left: 300, width: 24, height: 24 });
+        box(overlay, { top: 0, left: 0, width: 1200, height: 100 });
+        relativePosition(overlay, target);
+        expect(overlay.style.insetInlineStart).toBe('-300px');
+    });
+
+    it('stops a flipped overlay taller than the room above at the viewport top', () => {
+        const target = document.createElement('input');
+        const overlay = document.createElement('div');
+        box(target, { top: 50, left: 10, width: 24, height: 24 });
+        box(overlay, { top: 0, left: 0, width: 100, height: 800 });
+        relativePosition(overlay, target);
+        expect([overlay.style.top, overlay.style.transformOrigin]).toEqual(['-50px', 'bottom']);
+    });
 });
 
 describe('createZIndex', () => {
