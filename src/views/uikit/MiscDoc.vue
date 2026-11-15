@@ -2,11 +2,11 @@
     import { onBeforeUnmount, onMounted, ref } from 'vue';
     import Chip from '@/components/Chip.vue';
     import OverlayBadge from '@/components/OverlayBadge.vue';
+    import ProgressBar from '@/components/ProgressBar.vue';
     import ScrollTop from '@/components/ScrollTop.vue';
     import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from '@/components/ui/avatar';
     import { Badge } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
-    import { Progress } from '@/components/ui/progress';
     import { Skeleton } from '@/components/ui/skeleton';
     import { IconApple, IconArrowUp, IconBell, IconCalendar, IconCheck, IconEnvelope, IconExclamationTriangle, IconFacebook, IconGoogle, IconInfoCircle, IconMicrosoft, IconTimes, IconUser, IconUsers } from '@/components/icons';
 
@@ -44,13 +44,10 @@
         <div class="font-semibold text-xl mb-4">ProgressBar</div>
         <div class="flex flex-col md:flex-row gap-4">
             <div class="md:w-1/2">
-                <div class="flex items-center gap-2">
-                    <Progress :model-value="value" class="flex-1" />
-                    <span class="text-sm text-muted-foreground">{{ value }}%</span>
-                </div>
+                <ProgressBar :value="value" />
             </div>
             <div class="md:w-1/2">
-                <Progress :model-value="50" />
+                <ProgressBar :value="50" :show-value="false" />
             </div>
         </div>
     </div>
