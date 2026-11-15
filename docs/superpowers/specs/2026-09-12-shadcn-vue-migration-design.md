@@ -207,7 +207,7 @@ and the ones with logic have tests (section 8).
 | Menu (inline and popup), TieredMenu, PanelMenu | `MenuList.vue`, `PanelMenu.vue`; popup uses `DropdownMenu` | `DropdownMenu`, `Collapsible` | model-driven items with `label`, `icon`, `command`, `to`, `url`, `items`, `separator`, `disabled`; nested submenus |
 | MegaMenu, Menubar, ContextMenu, Breadcrumb, Steps | registry `NavigationMenu`, `Menubar`, `ContextMenu`, `Breadcrumb`, `Stepper` driven by the same model shape through thin `App*` wrappers | | model-driven, `home` item for breadcrumb, orientation for megamenu |
 | ConfirmPopup, ConfirmDialog | `ConfirmPopover.vue`, `useConfirm()` composable, `AlertDialog` | `Popover`, `AlertDialog` | `require({ target, message, icon, accept, reject })` API kept |
-| Toast | registry `Sonner` + `useToast()` shim | `vue-sonner` | `add({ severity, summary, detail, life })` API kept as a thin shim so call sites stay readable |
+| Toast | `src/components/toast/Toast.vue` + `useToast()` service (Plan 4b Task 19 replaced the registry `Sonner` and `vue-sonner`, which stack and swipe where PrimeVue's Toast does not) | | PrimeVue's contract: `add`, `remove`, `removeGroup`, `removeAllGroups`, life, sticky, group, position, message and container slots |
 | Drawer | registry `Sheet` | | positions left, right, top, bottom, and `fullScreen` via class |
 | Splitter | registry `Resizable` | | horizontal and vertical, `minSize` |
 | Tag, Message, InlineMessage | registry `Badge`, `Alert` | | severities via added variants, `closable`, icon slot |
@@ -334,7 +334,8 @@ menu model stores the component, so a derived project adds an icon with one impo
 Added at runtime by the CLI, versions as installed in the rehearsal (`bunfig.toml` pins exact
 versions): `reka-ui` 2.10.4, `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge`
 3.6.0, `@lucide/vue` 1.45.0, `@vueuse/core` 14.4.0, `embla-carousel-vue` 8.6.0, `vee-validate`
-4.15.1, `@vee-validate/zod` 4.15.1, `zod` 3.25.76, `vue-sonner` 2.0.9. Added by hand:
+4.15.1, `@vee-validate/zod` 4.15.1, `zod` 3.25.76, and `vue-sonner` 2.0.9 (removed in Plan 4b, see
+the Toast row). Added by hand:
 `@tanstack/vue-table` 9.2.4 and `@internationalized/date`. Added as dev: `tw-animate-css` 1.4.0
 (CLI) and `@vue/test-utils` 2.5.0. The PR body lists what was actually added, and any package
 outside this list is raised before it is kept.
@@ -389,8 +390,8 @@ written test-first:
   rejection, remove, events), `Knob` (clamping, step, keyboard), `StarRating` (click, keyboard,
   readonly, cancel), `Timeline` (alignment classes and slots), `DataView` (layout toggle,
   sort, pagination), `ScrollTop` (threshold), `MultiSelect` and `Listbox` (selection, filter),
-  `ConfirmPopover` and `useConfirm()` (accept and reject callbacks), `useToast()` shim (maps
-  severity and life to Sonner calls).
+  `ConfirmPopover` and `useConfirm()` (accept and reject callbacks), `Toast` and the `useToast()`
+  service (life, sticky, groups, removal, slots).
 
 Pages and layout are verified by `bun run type-check`, `bun run lint`, `bun run build`, and a
 browser pass over every route in light and dark mode, all three presets, at desktop and mobile
