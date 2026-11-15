@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, toRaw } from 'vue';
 import { tracked, unmountTracked } from '@/test/tracked';
 import { createColumns, DataTable } from './index';
@@ -126,6 +126,16 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
         expect(withToggle!.textContent!.trim()).toBe('Documents');
     });
 
+    // The only hidden column a DataTable has is its groupBy column; the fallback must skip it, as PrimeVue's expander
+    // is always among the rendered columns.
+    it('puts the tree cell in the first shown column when the first column is hidden', () => {
+        make({ groupBy: 'name' });
+        // The first body row is the group header; the first tree row comes after it.
+        const first = document.body.querySelector<HTMLElement>('tbody tr[aria-level]')!;
+        expect(first.querySelectorAll('td')).toHaveLength(1);
+        expect(first.querySelector('td [data-slot=data-table-row-toggle]')).not.toBeNull();
+    });
+
     it('indents by 1rem per level on the toggle, and gives a leaf a hidden toggle so labels line up (B129)', async () => {
         make();
         await expandAll();
@@ -224,6 +234,21 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
             await nextTick();
             expect(document.activeElement).toBe(row('Expenses.doc'));
             expect(rows().map((tr) => tr.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1, -1]);
+        });
+
+        it('drops the deferred ArrowDown step when the table unmounts right after the keydown', async () => {
+            const wrapper = make();
+            row('Documents').focus();
+            const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+            try {
+                row('Documents').dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', key: 'ArrowRight', bubbles: true, cancelable: true }));
+                wrapper.unmount();
+                await nextTick();
+                await nextTick();
+                expect(focus).not.toHaveBeenCalled();
+            } finally {
+                focus.mockRestore();
+            }
         });
 
         it('ArrowRight on a leaf does nothing', async () => {
@@ -339,6 +364,15 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
             await nextTick();
             expect(rows().map((tr) => tr.querySelector('td')!.textContent!.trim())).toContain('Work');
             expect(wrapper.emitted('update:expandedKeys')).toBeUndefined();
+        });
+
+        // Ruled: on a tree selectionKeys owns the checkboxes, so a seed through v-model:selection alone is cleared.
+        it('clears a seed given through v-model:selection alone, and reports the empty selection', async () => {
+            const wrapper = make({ selection: [data[1]] });
+            await nextTick();
+            expect(state('Readme.md')).toBe('unchecked');
+            const emitted = wrapper.emitted('update:selection')!;
+            expect(emitted[emitted.length - 1]![0]).toEqual([]);
         });
 
         it('still lists the checked rows in v-model:selection', async () => {

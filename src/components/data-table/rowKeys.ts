@@ -160,6 +160,8 @@ export function onTreeRowKeydown(event: KeyboardEvent, keys: TreeRowKeys): void 
             // rendered, or the next row of one already expanded. A trusted keydown runs that tick before dispatch ends,
             // while event.currentTarget is still set; the row is captured here so the step works however it is run.
             void nextTick(() => {
+                // The table may have unmounted in between; a detached row has nowhere to move focus to.
+                if (!row.isConnected) return;
                 const next = row.nextElementSibling as HTMLElement | null;
                 if (next) focusRowChange(row, next);
             });

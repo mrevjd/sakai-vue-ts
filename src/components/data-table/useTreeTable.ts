@@ -55,7 +55,10 @@ export function useTreeTable<TData extends RowData>({ props, rowSelection, selec
         }
     );
 
-    // The checked rows, for TanStack's selected row model and so for v-model:selection, which still lists them.
+    // The checked rows, for TanStack's selected row model and so for v-model:selection, which still lists them. On a
+    // tree selectionKeys owns the checkboxes (a ruling): this immediate overwrite runs after useSelectionModel copied a
+    // v-model:selection seed into rowSelection, so a seed given through selection alone is cleared, and the outbound
+    // watcher then reports the empty selection.
     watch(
         selectionKeys,
         (keys) => {
@@ -74,7 +77,10 @@ export function useTreeTable<TData extends RowData>({ props, rowSelection, selec
     // not a computed: TanStack's memoised column lists are not Vue dependencies, so a computed could go stale.
     function treeColumnId(): string | undefined {
         if (!isTree.value) return undefined;
-        const columns = table().getAllLeafColumns();
+        // Shown columns only, as PrimeVue's expander is a rendered column, in definition order.
+        const columns = table()
+            .getAllLeafColumns()
+            .filter((column) => column.getIsVisible());
         const expander = columns.find((column) => (column.columnDef.meta as DataTableColumnMeta | undefined)?.expander);
         return (expander ?? columns.find((column) => !column.id.startsWith('__')))?.id;
     }
