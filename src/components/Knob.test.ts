@@ -68,6 +68,30 @@ describe('Knob', () => {
         expect(fine.emitted('update:modelValue')!.at(-1)).toEqual([13]);
     });
 
+    it('replaces every {value} in a string template, and takes a function template', () => {
+        expect(mount(Knob, { props: { modelValue: 30, valueTemplate: '{value} of {value}' } }).get('[data-slot=knob-value]').text()).toBe('30 of 30');
+        expect(mount(Knob, { props: { modelValue: 30, valueTemplate: (value: number) => `${value * 2} pts` } }).get('[data-slot=knob-value]').text()).toBe('60 pts');
+    });
+
+    // PrimeVue's touchstart is non-passive and cancels the pan; the port's pointer drag needs touch-action none on
+    // the dial, or a touch pan scrolls the page and cancels the pointer.
+    it('keeps touch pans from scrolling the page while dragging the dial', () => {
+        expect(mount(Knob, { props: { modelValue: 0 } }).get('[role=slider]').classes()).toContain('touch-none');
+    });
+
+    it('sets the value from the pointer angle on press and drag, emitting change, until the pointer is released', () => {
+        const wrapper = mount(Knob, { props: { modelValue: 0, min: 0, max: 100 } });
+        const dial = wrapper.get('[role=slider]').element as SVGSVGElement;
+        dial.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+        const pointer = (type: string, clientX: number, clientY: number) => dial.dispatchEvent(new MouseEvent(type, { clientX, clientY, bubbles: true }));
+        pointer('pointerdown', 50, 0);
+        pointer('pointermove', 70, 84.64);
+        pointer('pointerup', 70, 84.64);
+        pointer('pointermove', 30, 84.64);
+        expect(wrapper.emitted('update:modelValue')).toEqual([[50], [100]]);
+        expect(wrapper.emitted('change')).toEqual([[50], [100]]);
+    });
+
     it('ignores input when readonly or disabled', async () => {
         const readonly = mount(Knob, { props: { modelValue: 10, readonly: true } });
         await readonly.get('[role=slider]').trigger('keydown', keydown('ArrowUp'));

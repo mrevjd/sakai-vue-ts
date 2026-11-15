@@ -83,6 +83,8 @@
 
 <template>
     <div :class="cn('inline-flex', props.class)" data-slot="knob">
+        <!-- touch-none: a touch drag turns the dial rather than panning the page, which would cancel the pointer;
+             PrimeVue cancels its touchstart to the same end. -->
         <svg
             ref="svg"
             viewBox="0 0 100 100"
@@ -96,7 +98,7 @@
             :aria-valuetext="label"
             :aria-disabled="props.disabled || undefined"
             :aria-readonly="props.readonly || undefined"
-            :class="cn('rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring', inert ? 'cursor-default' : 'cursor-pointer')"
+            :class="cn('touch-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring', inert ? 'cursor-default' : 'cursor-pointer')"
             @pointerdown="onPointerDown"
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
