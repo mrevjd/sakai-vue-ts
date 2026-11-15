@@ -248,6 +248,9 @@
                 if (props.autoZIndex) ZIndex.set('overlay', overlay, props.baseZIndex || OVERLAY_Z_INDEX);
                 emit('show');
             } else if (!visible) {
+                // A drag the closing cut short ends with it: PrimeVue keeps it going, and its next mousemove reads the
+                // gone square and throws until the button comes up.
+                if (colorDragging || hueDragging) onDragEnd();
                 document.removeEventListener('click', onOutsideClick, true);
                 emit('hide');
                 if (props.autoZIndex) ZIndex.clear(overlay);

@@ -151,18 +151,136 @@ describe('ColorPicker', () => {
         expect(wrapper.get('[data-slot=color-picker]').attributes('data-inline')).toBe('true');
     });
 
-    it('takes its document listeners off when it closes and when it unmounts mid-drag', async () => {
+    it('takes its document and ancestor listeners off when it closes mid-drag', async () => {
+        const scroller = document.createElement('div');
+        scroller.style.overflow = 'auto';
+        document.body.appendChild(scroller);
         const spy = spyListeners();
         try {
-            const wrapper = mountPicker();
+            const wrapper = tracked(mount(ColorPicker, { props: { modelValue: 'ff0000' }, attachTo: scroller }));
             await preview(wrapper).trigger('click');
+            await nextTick();
+            expect(spy.added(['scroll'], [scroller])).toHaveLength(1);
+            const selector = panel()!.querySelector('[data-slot=color-picker-selector]')!;
+            placeAt(selector, 0, 0);
+            mouse(selector, 'mousedown', 10, 10);
+            await preview(wrapper).trigger('keydown', { code: 'Escape', key: 'Escape' });
+            await nextTick();
+            expect(panel()).toBeNull();
+            expect(spy.leaked(['click', 'mousemove', 'mouseup', 'resize', 'scroll'], [document, window, scroller])).toEqual([]);
+        } finally {
+            spy.restore();
+        }
+    });
+
+    it('takes its document and ancestor listeners off when it unmounts mid-drag', async () => {
+        const scroller = document.createElement('div');
+        scroller.style.overflow = 'auto';
+        document.body.appendChild(scroller);
+        const spy = spyListeners();
+        try {
+            const wrapper = tracked(mount(ColorPicker, { props: { modelValue: 'ff0000' }, attachTo: scroller }));
+            await preview(wrapper).trigger('click');
+            await nextTick();
             const selector = panel()!.querySelector('[data-slot=color-picker-selector]')!;
             placeAt(selector, 0, 0);
             mouse(selector, 'mousedown', 10, 10);
             wrapper.unmount();
-            expect(spy.leaked(['click', 'mousemove', 'mouseup', 'resize', 'scroll'], [document, window])).toEqual([]);
+            expect(spy.leaked(['click', 'mousemove', 'mouseup', 'resize', 'scroll'], [document, window, scroller])).toEqual([]);
         } finally {
             spy.restore();
         }
+    });
+
+    // PrimeVue keeps its drag going when the panel closes mid-drag, and its next mousemove then throws on the gone
+    // square until the button is released; the port ends the drag with the panel.
+    it('ends a drag when the panel closes under it, so a later mousemove neither throws nor picks', async () => {
+        const wrapper = mountPicker();
+        await preview(wrapper).trigger('click');
+        const selector = panel()!.querySelector('[data-slot=color-picker-selector]')!;
+        placeAt(selector, 100, 200);
+        mouse(selector, 'mousedown', 175, 200);
+        await withoutTouch(() => window.dispatchEvent(new Event('resize')));
+        await nextTick();
+        expect(panel()).toBeNull();
+        const errors: unknown[] = [];
+        const onError = (event: ErrorEvent) => errors.push(event.error);
+        window.addEventListener('error', onError);
+        expect(() => mouse(document, 'mousemove', 120, 260)).not.toThrow();
+        window.removeEventListener('error', onError);
+        expect(errors).toEqual([]);
+        expect(models(wrapper)).toEqual(['ff7f7f']);
+    });
+
+    describe('formats', () => {
+        it('reads and writes an RGB object in rgb format', async () => {
+            const wrapper = mountPicker({ modelValue: { r: 25, g: 118, b: 210 }, format: 'rgb' });
+            expect((preview(wrapper).element as HTMLInputElement).style.backgroundColor).toBe('rgb(25, 117, 210)');
+            await preview(wrapper).trigger('click');
+            const selector = panel()!.querySelector('[data-slot=color-picker-selector]')!;
+            placeAt(selector, 0, 0);
+            mouse(selector, 'mousedown', 150, 0);
+            mouse(document, 'mouseup', 150, 0);
+            const [picked] = models(wrapper) as { r: number; g: number; b: number }[];
+            expect(picked).toEqual({ r: 0, g: 128, b: 255 });
+        });
+
+        it('reads and writes an HSB object in hsb format', async () => {
+            const wrapper = mountPicker({ modelValue: { h: 120, s: 100, b: 100 }, format: 'hsb' });
+            expect((preview(wrapper).element as HTMLInputElement).style.backgroundColor).toBe('rgb(0, 255, 0)');
+            await preview(wrapper).trigger('click');
+            const selector = panel()!.querySelector('[data-slot=color-picker-selector]')!;
+            placeAt(selector, 0, 0);
+            mouse(selector, 'mousedown', 75, 75);
+            mouse(document, 'mouseup', 75, 75);
+            expect(models(wrapper)).toEqual([{ h: 120, s: 50, b: 50 }]);
+        });
+    });
+
+    describe('appendTo', () => {
+        it("keeps the panel inside the picker with 'self', placed under the preview", async () => {
+            const wrapper = mountPicker({ appendTo: 'self' });
+            await preview(wrapper).trigger('click');
+            expect(wrapper.element.contains(panel())).toBe(true);
+            expect([panel()!.style.top, panel()!.style.insetInlineStart]).toEqual(['0px', '0px']);
+        });
+
+        it('moves the panel into a given element', async () => {
+            const target = document.createElement('section');
+            document.body.appendChild(target);
+            const wrapper = mountPicker({ appendTo: target });
+            await preview(wrapper).trigger('click');
+            expect(target.contains(panel())).toBe(true);
+        });
+    });
+
+    function touch(target: EventTarget, type: string, pageX: number, pageY: number): void {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'changedTouches', { value: [{ pageX, pageY }] });
+        target.dispatchEvent(event);
+    }
+
+    it('picks from the square and the hue bar by touch', async () => {
+        const wrapper = mountPicker();
+        await preview(wrapper).trigger('click');
+        const selector = panel()!.querySelector('[data-slot=color-picker-selector]')!;
+        placeAt(selector, 0, 0);
+        touch(selector, 'touchstart', 75, 0);
+        touch(selector, 'touchmove', 150, 0);
+        touch(selector, 'touchend', 150, 0);
+        const hue = panel()!.querySelector('[data-slot=color-picker-hue]')!;
+        placeAt(hue, 0, 0);
+        touch(hue, 'touchstart', 0, 75);
+        touch(hue, 'touchend', 0, 75);
+        expect(models(wrapper)).toEqual(['ff7f7f', 'ff0000', '00ffff']);
+    });
+
+    it('picks while inline, with no preview to paint', async () => {
+        const wrapper = mountPicker({ inline: true });
+        const selector = wrapper.get('[data-slot=color-picker-selector]').element;
+        placeAt(selector, 0, 0);
+        mouse(selector, 'mousedown', 75, 0);
+        mouse(document, 'mouseup', 75, 0);
+        expect(models(wrapper)).toEqual(['ff7f7f']);
     });
 });
