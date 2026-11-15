@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { click, day, lastEmitted, mountDatePicker, openOverlay, overlay, press, slot, wait } from '@/test/datePicker';
+import { fakeToday } from '@/test/today';
 import { unmountTracked } from '@/test/tracked';
 
 // West of UTC, so a typed date that went through UTC would come back a day early.
@@ -9,13 +10,13 @@ vi.stubEnv('TZ', 'America/Los_Angeles');
 afterAll(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 10, 14, 12));
+    fakeToday(new Date(2026, 10, 14, 12));
 });
 
 afterEach(() => {
     unmountTracked();
     vi.useRealTimers();
+    vi.restoreAllMocks();
     document.body.innerHTML = '';
 });
 
@@ -36,6 +37,10 @@ function ymd(value: unknown): [number, number, number] | null {
 }
 
 describe('DatePicker field (B69)', () => {
+    it('runs in the stubbed zone, west of UTC', () => {
+        expect(new Date(2026, 10, 14).getTimezoneOffset()).toBe(480);
+    });
+
     it('is a text field showing the placeholder, then the formatted model', async () => {
         const wrapper = mountDatePicker({ placeholder: 'mm/dd/yyyy' });
         expect(input().tagName).toBe('INPUT');
@@ -202,11 +207,12 @@ describe('DatePicker field (B69)', () => {
     it('stays open when the field itself is pressed (the field is not outside the picker)', async () => {
         mountDatePicker();
         input().focus();
-        await nextTick();
-        await nextTick();
+        // Reka attaches its document pointerdown listener on a zero timeout after opening.
+        await wait(30);
         input().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
         await wait(20);
         expect(overlay()).not.toBeNull();
+        // The control: the same press outside the picker does close it, so the listener was live.
         document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
         await wait(20);
         expect(overlay()).toBeNull();
@@ -240,10 +246,31 @@ describe('DatePicker field (B69)', () => {
         expect(overlay()).not.toBeNull();
         expect(document.activeElement).toBe(input());
         expect(button.getAttribute('aria-expanded')).toBe('true');
+        // Reka attaches its document pointerdown listener on a zero timeout after opening; a browser then sends
+        // the press and, a moment later, the click. Were the press dismissing, the click would reopen.
+        await wait(30);
         button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        await wait(20);
+        expect(overlay()).not.toBeNull();
         await click(button);
         await wait(20);
         expect(overlay()).toBeNull();
+    });
+
+    // PrimeVue's DatePicker overlay neither blocks the page's scroll nor its pointer, nor hides it from assistive
+    // technology; a modal Reka popover would do all three.
+    it('leaves the page scrollable, clickable and exposed while open', async () => {
+        const sibling = document.createElement('button');
+        document.body.appendChild(sibling);
+        mountDatePicker();
+        input().focus();
+        await wait(30);
+        expect(overlay()).not.toBeNull();
+        expect(document.body.style.pointerEvents).not.toBe('none');
+        expect(document.body.style.overflow).not.toBe('hidden');
+        expect(document.documentElement.style.overflow).not.toBe('hidden');
+        expect(document.querySelectorAll('[data-aria-hidden]')).toHaveLength(0);
+        expect(sibling.getAttribute('aria-hidden')).toBeNull();
     });
 
     it('has no icon button without showIcon', () => {

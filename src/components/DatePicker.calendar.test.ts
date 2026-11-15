@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { day, lastEmitted, mountDatePicker, openOverlay, overlay, text, wait } from '@/test/datePicker';
+import { fakeToday } from '@/test/today';
 import { unmountTracked } from '@/test/tracked';
 
 // West of UTC, so a date that went through UTC would come back a day early.
@@ -9,14 +10,14 @@ vi.stubEnv('TZ', 'America/Los_Angeles');
 afterAll(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
-    // Only Date is faked: Reka's popover and PrimeVue's 150 ms close run on real timers.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 10, 14, 12));
+    // Only today is faked: Reka's popover and PrimeVue's 150 ms close run on real timers.
+    fakeToday(new Date(2026, 10, 14, 12));
 });
 
 afterEach(() => {
     unmountTracked();
     vi.useRealTimers();
+    vi.restoreAllMocks();
     document.body.innerHTML = '';
 });
 

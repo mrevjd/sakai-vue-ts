@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { all, click, day, mountDatePicker, openOverlay, overlay, press, slot, text, wait } from '@/test/datePicker';
+import { fakeToday } from '@/test/today';
 import { unmountTracked } from '@/test/tracked';
 
 vi.stubEnv('TZ', 'America/Los_Angeles');
@@ -8,19 +9,23 @@ vi.stubEnv('TZ', 'America/Los_Angeles');
 afterAll(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 10, 14, 12));
+    fakeToday(new Date(2026, 10, 14, 12));
 });
 
 afterEach(() => {
     unmountTracked();
     vi.useRealTimers();
+    vi.restoreAllMocks();
     document.body.innerHTML = '';
 });
 
 const chosen = new Date(2026, 10, 14);
 
 describe('DatePicker month and year views (B70)', () => {
+    it('runs in the stubbed zone, west of UTC', () => {
+        expect(new Date(2026, 10, 14).getTimezoneOffset()).toBe(480);
+    });
+
     it('heads the day grid with month and year buttons between the navigators', () => {
         mountDatePicker({ inline: true, modelValue: chosen });
         expect(text(slot('date-picker-select-month'))).toBe('November');
