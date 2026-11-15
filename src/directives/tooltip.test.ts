@@ -208,6 +208,27 @@ describe('vTooltip', () => {
             expect(tooltip()!.querySelector('img')?.hasAttribute('onerror')).toBe(false);
         });
 
+        // Tooltip markup is the developer's, and PrimeVue writes it raw, so its classes and ordinary styles stay;
+        // only the editor's user content gets the strict Quill profile.
+        it('keeps classes and ordinary styles in markup when escape is false', async () => {
+            const { host } = setup({ value: '<span class="text-red-500" style="font-weight:600">Warn</span>', escape: false });
+            await hoverShown(host());
+            const span = tooltip()!.querySelector('span:not([data-slot])')!;
+            expect(span.textContent).toBe('Warn');
+            expect(span.getAttribute('class')).toBe('text-red-500');
+            expect(span.getAttribute('style')).toBe('font-weight:600');
+        });
+
+        it('still strips scripts, event handlers, iframes and javascript: links when escape is false', async () => {
+            const value = '<img src="x" onerror="alert(1)"><script>alert(2)</script><iframe src="https://evil.example"></iframe><a href="javascript:alert(3)">x</a>';
+            const { host } = setup({ value, escape: false });
+            await hoverShown(host());
+            expect(tooltip()!.querySelector('script, iframe')).toBeNull();
+            expect(tooltip()!.querySelector('img')?.hasAttribute('onerror')).toBe(false);
+            expect(tooltip()!.querySelector('a')?.getAttribute('href') ?? '').not.toContain('javascript:');
+            expect(tooltip()!.innerHTML).not.toContain('alert(');
+        });
+
         it('shows nothing when disabled, or for an empty value', async () => {
             const disabled = setup({ value: 'Off', disabled: true });
             await hoverShown(disabled.host());

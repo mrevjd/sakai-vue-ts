@@ -46,6 +46,16 @@ purifier.addHook('uponSanitizeAttribute', (_node, data) => {
     else data.keepAttr = false;
 });
 
+// Tooltip markup (v-tooltip with escape false) is written by the developer and PrimeVue renders it raw, so it
+// keeps its classes and ordinary styles: DOMPurify's default profile on an instance without the editor's hook,
+// which still removes scripts, event handlers, iframes and javascript: URLs.
+const tooltipPurifier = DOMPurify(window);
+
+export function sanitizeTooltipHtml(dirty: string): string {
+    return tooltipPurifier.sanitize(dirty);
+}
+
+// For editor output and any other user-supplied HTML: the strict Quill profile.
 export function sanitizeHtml(dirty: string): string {
     return purifier.sanitize(dirty, {
         ALLOWED_TAGS: QUILL_ALLOWED_TAGS,

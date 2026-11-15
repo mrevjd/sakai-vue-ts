@@ -2,7 +2,7 @@ import type { DirectiveBinding, ObjectDirective } from 'vue';
 import { cn } from '@/lib/utils';
 import { isTouchDevice, scrollableParents } from '@/composables/useHideOnScrollOrResize';
 import { getOuterWidth, ZIndex } from '@/utils/overlay';
-import { sanitizeHtml } from '@/utils/sanitize';
+import { sanitizeTooltipHtml } from '@/utils/sanitize';
 
 /**
  * PrimeVue 4.5.5's Tooltip directive (tooltip/index.mjs), used as `v-tooltip="'text'"` or with an options object.
@@ -15,7 +15,7 @@ import { sanitizeHtml } from '@/utils/sanitize';
 export interface TooltipOptions {
     value?: string;
     disabled?: boolean;
-    /** False renders the value as HTML, passed through sanitizeHtml first. */
+    /** False renders the value as HTML, passed through sanitizeTooltipHtml first (scripts, handlers and javascript: URLs removed; classes and styles kept). */
     escape?: boolean;
     class?: string;
     fitContent?: boolean;
@@ -171,9 +171,9 @@ function create(el: HTMLElement, state: TooltipState): HTMLElement {
     const text = document.createElement('div');
     text.setAttribute('data-slot', 'tooltip-text');
     text.className = 'max-w-xs rounded-md bg-foreground px-3 py-1.5 text-xs whitespace-pre-line break-words text-background';
-    // PrimeVue writes the value with innerHTML when escape is false; it is sanitised here as any other HTML sink.
+    // PrimeVue writes the value with innerHTML when escape is false; it is sanitised here, keeping the developer's classes and styles.
     if (state.escape) text.textContent = state.value;
-    else text.innerHTML = sanitizeHtml(state.value);
+    else text.innerHTML = sanitizeTooltipHtml(state.value);
 
     const container = document.createElement('div');
     container.id = state.idAttr;

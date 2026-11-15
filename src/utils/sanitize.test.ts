@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeHtml } from './sanitize';
+import { sanitizeHtml, sanitizeTooltipHtml } from './sanitize';
+
+describe('sanitizeTooltipHtml', () => {
+    it('keeps classes and ordinary styles', () => {
+        expect(sanitizeTooltipHtml('<span class="text-red-500" style="font-weight:600">x</span>')).toBe('<span class="text-red-500" style="font-weight:600">x</span>');
+    });
+
+    it('strips scripts, event handlers, iframes and javascript: URLs', () => {
+        const out = sanitizeTooltipHtml('<img src="x" onerror="alert(1)"><script>alert(2)</script><iframe src="https://evil.example"></iframe><a href="javascript:alert(3)">x</a>');
+        expect(out).not.toContain('<script');
+        expect(out).not.toContain('<iframe');
+        expect(out).not.toContain('onerror');
+        expect(out).not.toContain('javascript:');
+        expect(out).not.toContain('alert(');
+        expect(out).toContain('<img src="x">');
+        expect(out).toContain('<a>x</a>');
+    });
+
+    it('does not share the editor profile hook', () => {
+        expect(sanitizeHtml('<span class="text-red-500">x</span>')).toBe('<span>x</span>');
+        expect(sanitizeTooltipHtml('<span class="text-red-500">x</span>')).toBe('<span class="text-red-500">x</span>');
+    });
+});
 
 describe('sanitizeHtml', () => {
     it('preserves allowed formatting tags and attributes', () => {
