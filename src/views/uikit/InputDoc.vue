@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import { onMounted, ref, watch } from 'vue';
+    import { onMounted, ref } from 'vue';
     import AutoComplete from '@/components/AutoComplete.vue';
     import ColorPicker from '@/components/ColorPicker.vue';
     import DatePicker from '@/components/DatePicker.vue';
@@ -10,6 +10,7 @@
     import MaskedInput from '@/components/MaskedInput.vue';
     import MultiSelect from '@/components/MultiSelect.vue';
     import SelectButton from '@/components/SelectButton.vue';
+    import Slider from '@/components/Slider.vue';
     import StarRating from '@/components/StarRating.vue';
     import ToggleButton from '@/components/ToggleButton.vue';
     import { TreeSelect, type TreeNodeLike, type TreeSelectionKeys } from '@/components/tree';
@@ -20,14 +21,12 @@
     import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
     import SelectContent from '@/components/SelectContent.vue';
     import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-    import { Slider } from '@/components/ui/slider';
     import { Switch } from '@/components/ui/switch';
     import Textarea from '@/components/Textarea.vue';
     import { IconClock, IconSearch, IconStar, IconUser } from '@/components/icons';
     import { CountryService } from '@/service/CountryService';
     import { NodeService } from '@/service/NodeService';
     import type { Country } from '@/service/types';
-    import { sliderHandle } from '@/utils/sliderHandle';
 
     const floatValue = ref<string>('');
     const inputValue = ref<string>('');
@@ -38,10 +37,8 @@
     const inputNumberValue = ref<number | null>(null);
     const maskValue = ref<string>('');
     // The original binds one value to the text field (v-model.number) and the slider: the field keeps what was typed,
-    // a number or the text when it is none, and the handle is placed from it.
+    // a number or the text when it is none, and the Slider places its handle from it as PrimeVue's does.
     const sliderValue = ref<number | string>(50);
-    const sliderPosition = ref<number[]>([50]);
-    watch(sliderValue, (raw) => (sliderPosition.value = sliderHandle(raw, sliderPosition.value)));
     const rangeValue = ref<number[]>([20, 80]);
     const ratingValue = ref<number | null>(null);
     const colorValue = ref<string>('#1976D2');
@@ -110,10 +107,6 @@
         checkboxValue.value = checked === true ? [...without, city] : without;
     }
 
-    function onSlide(value: number[] | undefined): void {
-        if (value?.[0] !== undefined) sliderValue.value = value[0];
-    }
-
     // MultiSelect hands its slots unknown values, so the flag markup narrows them before reading code and name.
     function isCountry(value: unknown): value is Country {
         return typeof value === 'object' && value !== null && 'code' in value && typeof value.code === 'string' && 'name' in value && typeof value.name === 'string';
@@ -166,10 +159,10 @@
             <div class="card flex flex-col gap-4">
                 <div class="font-semibold text-xl">Slider</div>
                 <Input v-model.number="sliderValue" class="w-full" />
-                <Slider :model-value="sliderPosition" @update:model-value="onSlide" />
+                <Slider v-model="sliderValue" />
 
                 <div class="font-semibold text-xl">Range</div>
-                <Slider v-model="rangeValue" :min="0" :max="100" />
+                <Slider v-model="rangeValue" range />
                 <div class="text-muted-foreground text-sm">{{ rangeValue[0] }} to {{ rangeValue[1] }}</div>
 
                 <div class="flex flex-row mt-6">

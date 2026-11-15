@@ -14,8 +14,8 @@
     import { Label } from '@/components/ui/label';
     import { Progress } from '@/components/ui/progress';
     import SelectContent from '@/components/SelectContent.vue';
+    import Slider from '@/components/Slider.vue';
     import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-    import { Slider } from '@/components/ui/slider';
     import { IconCheck, IconCheckCircle, IconFilterSlash, IconLock, IconLockOpen, IconMinus, IconPlus, IconSearch, IconTimes, IconTimesCircle } from '@/components/icons';
     import { CustomerService } from '@/service/CustomerService';
     import { ProductService } from '@/service/ProductService';
@@ -319,7 +319,7 @@
             </template>
             <template #filter-activity="{ value, setValue }">
                 <div class="flex flex-col gap-2">
-                    <Slider :model-value="asRange(value)" :min="0" :max="100" @update:model-value="setValue" />
+                    <Slider :model-value="asRange(value)" range @update:model-value="setValue" />
                     <div class="flex justify-between text-sm text-muted-foreground">
                         <span>{{ asRange(value)[0] }}</span>
                         <span>{{ asRange(value)[1] }}</span>
