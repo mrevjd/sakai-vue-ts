@@ -9,7 +9,7 @@
     import { Badge } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
     import { Skeleton } from '@/components/ui/skeleton';
-    import { IconApple, IconArrowUp, IconBell, IconCalendar, IconCheck, IconEnvelope, IconExclamationTriangle, IconFacebook, IconGoogle, IconInfoCircle, IconMicrosoft, IconTimes, IconUser, IconUsers } from '@/components/icons';
+    import { IconApple, IconArrowUp, IconBell, IconCalendar, IconCheck, IconEnvelope, IconFacebook, IconGoogle, IconInfoCircle, IconMicrosoft, IconTimes, IconUser, IconUsers } from '@/components/icons';
 
     const value = ref<number>(0);
     let interval: ReturnType<typeof setInterval> | null = null;
@@ -61,7 +61,8 @@
                     <Badge>2</Badge>
                     <Badge variant="success">8</Badge>
                     <Badge variant="info">4</Badge>
-                    <Badge variant="warning">12</Badge>
+                    <!-- Primary, as in the original: its severity="Warn" matches no PrimeVue severity, so the default applies. -->
+                    <Badge>12</Badge>
                     <Badge variant="destructive">3</Badge>
                 </div>
 
@@ -159,7 +160,8 @@
                     <Badge><IconUser />Primary</Badge>
                     <Badge variant="success"><IconCheck />Success</Badge>
                     <Badge variant="info"><IconInfoCircle />Info</Badge>
-                    <Badge variant="warning"><IconExclamationTriangle />Warn</Badge>
+                    <!-- No icon, as in the original, whose Warn tag spells the prop `con`. -->
+                    <Badge variant="warning">Warn</Badge>
                     <Badge variant="destructive"><IconTimes />Danger</Badge>
                 </div>
             </div>
