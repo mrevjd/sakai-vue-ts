@@ -39,6 +39,13 @@ describe('filterOptions (PrimeVue FilterService.filter over option fields)', () 
         expect(filterOptions(countries, ['name'], 'LIA', 'endsWith').map((c) => c.code)).toEqual(['AU']);
     });
 
+    it('supports the notContains, equals and notEquals modes FilterService also runs', () => {
+        expect(filterOptions(countries, ['name'], 'a', 'notContains').map((c) => c.code)).toEqual(['CI']);
+        expect(filterOptions(countries, ['name'], 'BRAZIL', 'equals').map((c) => c.code)).toEqual(['BR']);
+        // notEquals passes a null field, so the option with no name stays.
+        expect(filterOptions(countries, ['name'], 'brazil', 'notEquals').map((c) => c.code)).toEqual(['AU', 'CI', 'XX']);
+    });
+
     it('lowercases with the given locale', () => {
         // Under Turkish a capital I lowercases to a dotless ı, so TITLE no longer contains "title".
         expect(filterOptions(['TITLE'], [undefined], 'title')).toEqual(['TITLE']);

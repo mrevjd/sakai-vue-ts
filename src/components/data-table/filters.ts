@@ -1,6 +1,6 @@
 import type { FilterFn, Row, RowData, TableFeatures } from '@tanstack/vue-table';
 import { deepEquals } from '@/utils/optionAccess';
-import { removeAccents } from '@/utils/removeAccents';
+import { textFilters } from '@/utils/textFilters';
 import type { DataTableFeatures } from './features';
 
 export type MatchMode = 'startsWith' | 'contains' | 'notContains' | 'endsWith' | 'equals' | 'notEquals' | 'in' | 'lt' | 'lte' | 'gt' | 'gte' | 'between' | 'dateIs' | 'dateIsNot' | 'dateBefore' | 'dateAfter';
@@ -80,11 +80,6 @@ export const MATCH_MODE_LABELS: Record<MatchMode, string> = {
 
 type Predicate = (cell: unknown, value: unknown) => boolean;
 
-// FilterService folds accents and lowercases both sides of every text match.
-function fold(value: unknown): string {
-    return removeAccents(String(value)).toLocaleLowerCase();
-}
-
 function num(value: unknown): number {
     return typeof value === 'number' ? value : Number(value);
 }
@@ -97,29 +92,6 @@ function day(value: unknown): number | null {
 
 function isDate(value: unknown): value is Date {
     return value instanceof Date;
-}
-
-// FilterService's text functions pass every row for an empty filter and fail a null cell.
-function text(match: (cell: string, value: string) => boolean): Predicate {
-    return (cell, value) => {
-        if (value === undefined || value === null || value === '') return true;
-        if (cell === undefined || cell === null) return false;
-        return match(fold(cell), fold(value));
-    };
-}
-
-function equals(cell: unknown, value: unknown): boolean {
-    if (value === undefined || value === null || value === '') return true;
-    if (cell === undefined || cell === null) return false;
-    return isDate(cell) && isDate(value) ? cell.getTime() === value.getTime() : fold(cell) === fold(value);
-}
-
-// The inverse guards are FilterService's own: an empty filter passes no row, which is why typing then deleting
-// text under Not equals empties the table on the original pages.
-function notEquals(cell: unknown, value: unknown): boolean {
-    if (value === undefined || value === null || value === '') return false;
-    if (cell === undefined || cell === null) return true;
-    return isDate(cell) && isDate(value) ? cell.getTime() !== value.getTime() : fold(cell) !== fold(value);
 }
 
 // FilterService's lt, lte, gt and gte: a null cell fails, as it does in the text modes.
@@ -137,12 +109,15 @@ function unlessEmpty(predicate: Predicate): Predicate {
 }
 
 const predicates: Record<MatchMode, Predicate> = {
-    startsWith: text((cell, value) => cell.startsWith(value)),
-    contains: text((cell, value) => cell.includes(value)),
-    notContains: text((cell, value) => !cell.includes(value)),
-    endsWith: text((cell, value) => cell.endsWith(value)),
-    equals,
-    notEquals,
+    // The text modes are FilterService's own, shared with the option filters. notEquals passes no row for an empty
+    // filter, which is why typing then deleting text under Not equals empties the table on the original pages.
+    // The DataTable takes no filterLocale yet, so they lowercase with the default locale.
+    startsWith: (cell, value) => textFilters.startsWith(cell, value),
+    contains: (cell, value) => textFilters.contains(cell, value),
+    notContains: (cell, value) => textFilters.notContains(cell, value),
+    endsWith: (cell, value) => textFilters.endsWith(cell, value),
+    equals: (cell, value) => textFilters.equals(cell, value),
+    notEquals: (cell, value) => textFilters.notEquals(cell, value),
     in: unlessEmpty((cell, value) => Array.isArray(value) && value.some((option) => deepEquals(option, cell))),
     lt: compare((a, b) => a < b),
     lte: compare((a, b) => a <= b),
