@@ -1,7 +1,8 @@
 <script setup lang="ts">
-    import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, useAttrs, useSlots, watch } from 'vue';
+    import { computed, onBeforeUnmount, onMounted, ref, useAttrs, useSlots, watch } from 'vue';
     import { IconTimes } from '@/components/icons';
     import InputNumberButton from '@/components/input-number/InputNumberButton.vue';
+    import { useEditableHolder } from '@/composables/useEditableHolder';
     import { cn } from '@/lib/utils';
     import { addWithPrecision, backspaceEdit, createNumberInputFormat, deleteEdit, initCursor, insertEdit, isValueChanged, renderEdit, renderValue, validateValue, type EditOperation, type ParsedNumber, type RoundingMode } from '@/utils/numberInput';
 
@@ -70,28 +71,13 @@
     const attrs = useAttrs();
     const slots = useSlots();
 
-    // BaseEditableHolder: the model is controlled unless only defaultValue is given, in which case edits only emit
-    // value-change.
-    const vnodeProps = getCurrentInstance()?.vnode.props ?? {};
-    const has = (camel: string, kebab: string) => camel in vnodeProps || kebab in vnodeProps;
-    const controlled = has('modelValue', 'model-value') || !has('defaultValue', 'default-value');
-    const value = ref<number | null>(props.defaultValue !== undefined ? props.defaultValue : (props.modelValue ?? null));
-    watch(
+    const { value, writeValue } = useEditableHolder<number | null>(
         () => props.modelValue,
-        (next) => (value.value = next ?? null)
-    );
-    watch(
         () => props.defaultValue,
-        (next) => (value.value = next ?? null)
+        (next) => emit('update:modelValue', next),
+        (next) => emit('value-change', next),
+        null
     );
-
-    function writeValue(next: number | null): void {
-        if (controlled) {
-            value.value = next;
-            emit('update:modelValue', next);
-        }
-        emit('value-change', next);
-    }
 
     // constructParser runs again whenever a formatting prop changes.
     const numberFormat = computed(() =>

@@ -276,6 +276,15 @@ describe('InputNumber', () => {
         expect((wrapper.get('[data-slot=input-number-clear]').element as HTMLElement).style.display).toBe('none');
     });
 
+    it('given only defaultValue, edits the field and emits value-change but not update:modelValue', () => {
+        const { wrapper, input } = mountField({ defaultValue: 5 });
+        expect(input.value).toBe('5');
+        press(input, 'ArrowUp');
+        expect(input.value).toBe('6');
+        expect(wrapper.emitted('value-change')).toEqual([[6]]);
+        expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    });
+
     it('puts its attributes on the root, as PrimeVue does, and its id on the input only through inputId', () => {
         const wrapper = tracked(mount(InputNumber, { props: { modelValue: 1, inputId: 'qty' }, attrs: { id: 'price', integeronly: '' } }));
         expect(wrapper.attributes('id')).toBe('price');
