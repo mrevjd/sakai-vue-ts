@@ -91,8 +91,8 @@ describe('QuillEditor toolbar', () => {
     it('labels the header picker Normal before the editor is touched', () => {
         const wrapper = mountEditor();
         const label = root(wrapper).querySelector('.ql-picker.ql-header .ql-picker-label')!;
-        expect(['1', '2']).not.toContain(label.getAttribute('data-value'));
-        expect(label.getAttribute('data-label') ?? 'Normal').toBe('Normal');
+        expect(label.getAttribute('data-value')).toBe('0');
+        expect(label.getAttribute('data-label')).toBe('Normal');
     });
 
     it('wires the toolbar buttons to the editor', () => {

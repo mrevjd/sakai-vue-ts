@@ -66,7 +66,7 @@ describe('QuillEditor', () => {
         const quill = quillOf(wrapper);
         quill.insertText(0, 'let a', 'user');
         quill.formatLine(0, 1, 'code-block', 'plain', 'user');
-        expect(lastModel(wrapper)).toContain('<pre');
+        expect(lastModel(wrapper)).toBe('<pre data-language="plain">\nlet a\n</pre>');
         expect(lastModel(wrapper)).not.toContain('ql-code-block-container');
     });
 
@@ -78,6 +78,14 @@ describe('QuillEditor', () => {
         expect(payload).toMatchObject({ htmlValue: '<p>Hello</p>', textValue: 'Hello', source: 'user' });
         expect((payload.delta as { ops: unknown[] }).ops).toEqual([{ insert: 'Hello' }]);
         expect(payload.instance).toBe(quill);
+    });
+
+    it('trims leading and trailing whitespace from textValue but keeps it in the HTML', () => {
+        const wrapper = mountEditor();
+        quillOf(wrapper).insertText(0, '  Hello world  ', 'user');
+        const payload = wrapper.emitted('text-change')!.at(-1)![0] as Record<string, unknown>;
+        expect(payload.textValue).toBe('Hello world');
+        expect(payload.htmlValue).toBe('<p>&nbsp;&nbsp;Hello&nbsp;world&nbsp;&nbsp;</p>');
     });
 
     it('emits nothing for a programmatic change, as PrimeVue only reports user edits', () => {
@@ -128,10 +136,16 @@ describe('QuillEditor', () => {
         expect(quill.isEnabled()).toBe(true);
     });
 
-    it('stops emitting once unmounted', () => {
+    // Vue drops a component's emits after unmount on its own, so the emitter's listener list is what shows the
+    // handler was taken off the Quill instance, which outlives the component.
+    it('takes its text-change listener off Quill when unmounted', () => {
         const wrapper = mountEditor();
         const quill = quillOf(wrapper);
+        const before = quill.emitter.listeners('text-change');
         wrapper.unmount();
+        const after = quill.emitter.listeners('text-change');
+        expect(after).toHaveLength(before.length - 1);
+        expect(before.filter((listener) => !after.includes(listener))).toHaveLength(1);
         quill.insertText(0, 'late', 'user');
         expect(wrapper.emitted('update:modelValue')).toBeUndefined();
     });

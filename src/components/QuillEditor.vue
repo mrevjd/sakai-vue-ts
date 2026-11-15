@@ -79,8 +79,8 @@
     // what the user typed is not rendered back over the caret.
     watch(
         () => props.modelValue,
-        (value, oldValue) => {
-            if (value !== oldValue && quill && !quill.hasFocus()) renderValue(value);
+        (value) => {
+            if (quill && !quill.hasFocus()) renderValue(value);
         }
     );
 
