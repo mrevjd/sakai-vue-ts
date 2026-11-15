@@ -46,7 +46,8 @@
 </script>
 
 <template>
-    <ToggleGroup :type="props.multiple ? 'multiple' : 'single'" variant="outline" :model-value="selected" :disabled="props.disabled" :class="cn(props.class)" data-slot="select-button" @update:model-value="onUpdate">
+    <!-- No roving focus: PrimeVue's buttons are each a tab stop with no arrow-key handling. -->
+    <ToggleGroup :type="props.multiple ? 'multiple' : 'single'" variant="outline" :roving-focus="false" :model-value="selected" :disabled="props.disabled" :class="cn(props.class)" data-slot="select-button" @update:model-value="onUpdate">
         <ToggleGroupItem v-for="(option, index) in props.options" :key="index" :value="String(index)" :aria-label="labelOf(option, props.optionLabel)">
             <slot name="option" :option="option" :index="index">{{ labelOf(option, props.optionLabel) }}</slot>
         </ToggleGroupItem>
