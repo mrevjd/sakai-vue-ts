@@ -19,15 +19,19 @@ afterEach(() => {
 });
 
 // The TableDoc date filter: a DatePicker inside a DataTable filter menu, itself a Reka popover.
-function mountInFilterMenu() {
-    const outerOpen = ref(true);
+// `operator` puts a control before the field, as the TableDoc date filter's Match All select is.
+function mountInFilterMenu({ open = true, operator = false } = {}) {
+    const outerOpen = ref(open);
     const Host = defineComponent({
         setup: () => () =>
             h(
                 Popover,
                 { open: outerOpen.value, 'onUpdate:open': (value: boolean) => (outerOpen.value = value) },
                 {
-                    default: () => [h(PopoverTrigger, { 'data-slot': 'outer-trigger' }, () => 'Filter'), h(PopoverContent, { 'data-slot': 'outer-content' }, () => h(DatePicker, { modelValue: null, placeholder: 'mm/dd/yyyy' }))]
+                    default: () => [
+                        h(PopoverTrigger, { 'data-slot': 'outer-trigger' }, () => 'Filter'),
+                        h(PopoverContent, { 'data-slot': 'outer-content' }, () => [operator ? h('button', { type: 'button', 'data-slot': 'outer-operator' }, 'Match All') : null, h(DatePicker, { modelValue: null, placeholder: 'mm/dd/yyyy' })])
+                    ]
                 }
             )
     });
@@ -80,5 +84,24 @@ describe('DatePicker inside another overlay', () => {
         press(field, 'Escape');
         await wait(20);
         expect(outerOpen.value).toBe(false);
+    });
+
+    // PrimeVue's ColumnFilter focuses the first focusable element of its menu once it has opened (onOverlayAfterEnter,
+    // $focustrap.autoFocus); Reka's popover does the same on open. In the TableDoc date filter the Match All select
+    // comes first, so the calendar stays shut; with the field first, PrimeVue's focus would open it (showOnFocus).
+    it('leaves the calendar shut when the filter menu opens on a control before the field', async () => {
+        mountInFilterMenu({ open: false, operator: true });
+        slot('outer-trigger').click();
+        await wait(30);
+        expect(document.activeElement).toBe(slot('outer-operator'));
+        expect(overlay()).toBeNull();
+    });
+
+    it('opens the calendar when the filter menu opens with the field first, as PrimeVue focusing it would', async () => {
+        mountInFilterMenu({ open: false });
+        slot('outer-trigger').click();
+        await wait(30);
+        expect(document.activeElement).toBe(slot('date-picker-input'));
+        expect(overlay()).not.toBeNull();
     });
 });
