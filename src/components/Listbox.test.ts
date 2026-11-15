@@ -22,6 +22,19 @@ describe('Listbox', () => {
         expect(wrapper.emitted('update:modelValue')!.at(-1)).toEqual([['NY']]);
     });
 
+    it('leaves the filter box without placeholder text unless filterPlaceholder is given, as PrimeVue has no default', () => {
+        expect(
+            mount(Listbox, { props: { modelValue: null, options, optionLabel: 'name', filter: true } })
+                .get('[data-slot=listbox-filter]')
+                .attributes('placeholder')
+        ).toBeUndefined();
+        expect(
+            mount(Listbox, { props: { modelValue: null, options, optionLabel: 'name', filter: true, filterPlaceholder: 'Find' } })
+                .get('[data-slot=listbox-filter]')
+                .attributes('placeholder')
+        ).toBe('Find');
+    });
+
     it('filters options from the filter input', async () => {
         const wrapper = mount(Listbox, { props: { modelValue: null, options, optionLabel: 'name', filter: true } });
         await wrapper.get('[data-slot=listbox-filter]').setValue('lon');

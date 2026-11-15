@@ -17,7 +17,7 @@
             listStyle?: string;
             class?: string;
         }>(),
-        { optionLabel: undefined, optionValue: undefined, multiple: false, filter: false, filterPlaceholder: 'Search', disabled: false, listStyle: undefined, class: undefined }
+        { optionLabel: undefined, optionValue: undefined, multiple: false, filter: false, filterPlaceholder: undefined, disabled: false, listStyle: undefined, class: undefined }
     );
 
     // No `default: null`: Vue only accepts a factory default for an `unknown` model, and unknown already covers undefined.
