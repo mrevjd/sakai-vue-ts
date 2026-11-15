@@ -5,30 +5,26 @@
     import { NodeService } from '@/service/NodeService';
     import type { TreeNode, TreeTableNode } from '@/service/types';
 
-    type TreeRow = { key: string; name: string; size: string; type: string; children?: TreeRow[] } & Record<string, unknown>;
-
-    // The wrapper reads flat rows and finds children under one key; TreeTableNode hides its fields under `data`.
-    function toRows(nodes: TreeTableNode[]): TreeRow[] {
-        return nodes.map((node) => ({ key: node.key, ...node.data, children: node.children ? toRows(node.children) : undefined }));
-    }
+    // The nodes go in as NodeService gives them, as main's TreeTable :value; the columns read their fields under `data`.
+    type TreeRow = TreeTableNode & Record<string, unknown>;
 
     const treeValue = ref<TreeNode[]>([]);
     const selectedTreeValue = ref<TreeSelectionKeys | null>(null);
-    const rows = ref<TreeRow[]>([]);
-    const selectedRows = ref<TreeRow[]>([]);
+    const treeTableValue = ref<TreeRow[]>([]);
+    const selectedTreeTableValue = ref<TreeSelectionKeys | null>(null);
 
     const columnHelper = createColumns<TreeRow>();
 
     // TanStack makes every accessor column sortable unless told otherwise; the upstream TreeTable sorted nothing.
     const columns = columnHelper.columns([
-        columnHelper.accessor('name', { header: 'Name', enableSorting: false }),
-        columnHelper.accessor('size', { header: 'Size', enableSorting: false }),
-        columnHelper.accessor('type', { header: 'Type', enableSorting: false })
+        columnHelper.accessor((node) => node.data.name, { id: 'name', header: 'Name', enableSorting: false, meta: { expander: true } }),
+        columnHelper.accessor((node) => node.data.size, { id: 'size', header: 'Size', enableSorting: false }),
+        columnHelper.accessor((node) => node.data.type, { id: 'type', header: 'Type', enableSorting: false })
     ]);
 
     onMounted(() => {
         NodeService.getTreeNodes().then((data: TreeNode[]) => (treeValue.value = data));
-        NodeService.getTreeTableNodes().then((data: TreeTableNode[]) => (rows.value = toRows(data)));
+        NodeService.getTreeTableNodes().then((data: TreeTableNode[]) => (treeTableValue.value = data as TreeRow[]));
     });
 </script>
 
@@ -45,6 +41,6 @@
 
     <div class="card">
         <div class="font-semibold text-xl mb-4">TreeTable</div>
-        <DataTable :columns="columns" :data="rows" row-key="key" sub-rows-key="children" selectable v-model:selection="selectedRows" />
+        <DataTable :columns="columns" :data="treeTableValue" row-key="key" sub-rows-key="children" selectable v-model:selection-keys="selectedTreeTableValue" />
     </div>
 </template>

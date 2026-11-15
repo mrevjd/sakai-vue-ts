@@ -1,20 +1,34 @@
-import type { Row, RowData, RowSelectionState, Table } from '@tanstack/vue-table';
-import { computed, type Ref } from 'vue';
+import type { ExpandedState, Row, RowData, RowSelectionState, Table, Updater } from '@tanstack/vue-table';
+import { computed, ref, watch, type Ref } from 'vue';
+import { isChecked, isPartialChecked, type TreeSelectionKeys } from '@/components/tree/model';
 import type { DataTableFeatures } from './features';
 import type { DataTableColumnMeta } from './filters';
 import { onTreeRowActivate, onTreeRowKeydown } from './rowKeys';
-import { isTreePartialChecked, toggleTreeChecked } from './treeCheckbox';
+import { toggleTreeChecked } from './treeCheckbox';
 
 type TreeRowModel<TData extends RowData> = Row<DataTableFeatures, TData>;
 
 interface TreeTableProps<TData> {
     selectable: boolean;
     subRowsKey?: keyof TData & string;
+    expandedKeys?: Record<string, boolean> | null;
+}
+
+/** PrimeVue TreeTable's emits, each called with the node (the row's original) or the new record. */
+export interface TreeTableEvents<TData> {
+    expandedKeys: (keys: Record<string, boolean>) => void;
+    expand: (node: TData) => void;
+    collapse: (node: TData) => void;
+    select: (node: TData) => void;
+    unselect: (node: TData) => void;
 }
 
 interface TreeTableOptions<TData extends RowData> {
     props: TreeTableProps<TData>;
     rowSelection: Ref<RowSelectionState>;
+    /** TreeTable's selectionKeys model, the checkbox state's source. */
+    selectionKeys: Ref<TreeSelectionKeys | null>;
+    events: TreeTableEvents<TData>;
     // Read at call time: the table and the rendered rows exist only after the columns this composable decides.
     table: () => Table<DataTableFeatures, TData>;
     pageRows: () => TreeRowModel<TData>[];
@@ -22,14 +36,38 @@ interface TreeTableOptions<TData extends RowData> {
 
 /**
  * The TreeTable side of DataTable: a table with sub-rows is PrimeVue's TreeTable, its rows carrying TreeTableRow's
- * semantics and keys, and with `selectable` it is TreeTable's checkbox mode.
+ * semantics and keys, its expansion PrimeVue's expandedKeys, and with `selectable` it is TreeTable's checkbox mode
+ * over the selectionKeys record.
  */
-export function useTreeTable<TData extends RowData>({ props, rowSelection, table, pageRows }: TreeTableOptions<TData>) {
+export function useTreeTable<TData extends RowData>({ props, rowSelection, selectionKeys, events, table, pageRows }: TreeTableOptions<TData>) {
     const isTree = computed(() => props.subRowsKey !== undefined);
     // Checkbox mode puts the checkbox in the tree cell, with no column or header checkbox of its own, and no row
     // counts as selected (highlighted).
     const treeCheckbox = computed(() => props.selectable && isTree.value);
     const selectionColumnShown = computed(() => props.selectable && !treeCheckbox.value);
+
+    // PrimeVue's d_expandedKeys: a local copy the prop resets.
+    const expandedKeys = ref<Record<string, boolean>>({ ...props.expandedKeys });
+    watch(
+        () => props.expandedKeys,
+        (keys) => {
+            expandedKeys.value = keys ?? {};
+        }
+    );
+
+    // The checked rows, for TanStack's selected row model and so for v-model:selection, which still lists them.
+    watch(
+        selectionKeys,
+        (keys) => {
+            if (!treeCheckbox.value) return;
+            rowSelection.value = Object.fromEntries(
+                Object.keys(keys ?? {})
+                    .filter((key) => isChecked(keys, key))
+                    .map((key) => [key, true])
+            );
+        },
+        { immediate: true }
+    );
 
     // PrimeVue's expander column holds the toggle, indent and checkbox. Without one PrimeVue shows no toggle at all;
     // here the first data column takes the part instead, by definition order, so pinning cannot move it. A function,
@@ -41,17 +79,55 @@ export function useTreeTable<TData extends RowData>({ props, rowSelection, table
         return (expander ?? columns.find((column) => !column.id.startsWith('__')))?.id;
     }
 
+    // TreeTable's onNodeToggle: node-expand or node-collapse, then update:expandedKeys.
+    function toggleTreeRowExpanded(row: TreeRowModel<TData>): void {
+        const keys = { ...expandedKeys.value };
+        if (keys[row.id]) {
+            delete keys[row.id];
+            events.collapse(row.original);
+        } else {
+            keys[row.id] = true;
+            events.expand(row.original);
+        }
+        expandedKeys.value = keys;
+        events.expandedKeys(keys);
+    }
+
+    // TanStack's own expansion changes (expandAll, collapseAll) land in the same record, `true` meaning every parent.
+    function onExpandedChange(updater: Updater<ExpandedState>): void {
+        const next = typeof updater === 'function' ? updater(expandedKeys.value) : updater;
+        const keys =
+            next === true
+                ? Object.fromEntries(
+                      table()
+                          .getCoreRowModel()
+                          .flatRows.filter((row) => row.subRows.length > 0)
+                          .map((row) => [row.id, true])
+                  )
+                : { ...next };
+        expandedKeys.value = keys;
+        events.expandedKeys(keys);
+    }
+
     // The tree checkbox works on the full rows, as PrimeVue's propagation walks node.children, not the rendered rows.
     function coreRow(row: TreeRowModel<TData>): TreeRowModel<TData> {
         return table().getCoreRowModel().rowsById[row.id] ?? row;
     }
 
+    // TreeTable's onCheckboxChange: update:selectionKeys, then node-select or node-unselect.
     function toggleTreeRowChecked(row: TreeRowModel<TData>): void {
-        rowSelection.value = toggleTreeChecked(coreRow(row), rowSelection.value);
+        const { keys, check } = toggleTreeChecked(coreRow(row), selectionKeys.value);
+        selectionKeys.value = keys;
+        if (check) events.select(row.original);
+        else events.unselect(row.original);
+    }
+
+    function isTreeRowChecked(row: TreeRowModel<TData>): boolean {
+        return isChecked(selectionKeys.value, row.id);
     }
 
     function isTreeRowPartial(row: TreeRowModel<TData>): boolean {
-        return treeCheckbox.value && isTreePartialChecked(coreRow(row), rowSelection.value);
+        return isPartialChecked(selectionKeys.value, row.id);
     }
 
     // TreeTableRow's row semantics; Home and End find a row's level through aria-level.
@@ -63,7 +139,7 @@ export function useTreeTable<TData extends RowData>({ props, rowSelection, table
             'aria-expanded': row.subRows.length > 0 ? row.getIsExpanded() : undefined,
             'aria-setsize': siblings.length,
             'aria-posinset': siblings.indexOf(row) + 1,
-            'aria-checked': props.selectable && row.getIsSelected() ? true : undefined
+            'aria-checked': treeCheckbox.value && isTreeRowChecked(row) ? true : undefined
         };
     }
 
@@ -80,5 +156,20 @@ export function useTreeTable<TData extends RowData>({ props, rowSelection, table
         onTreeRowKeydown(event, { depth: row.depth, expanded: row.getIsExpanded(), checkable: props.selectable, toggleChecked: () => toggleTreeRowChecked(row) });
     }
 
-    return { isTree, treeColumnId, treeCheckbox, selectionColumnShown, toggleTreeRowChecked, isTreeRowPartial, treeRowAttrs, treeRowTabindex, onTreeRowClick, onTreeKeydown };
+    return {
+        isTree,
+        expandedKeys,
+        treeColumnId,
+        treeCheckbox,
+        selectionColumnShown,
+        toggleTreeRowExpanded,
+        onExpandedChange,
+        toggleTreeRowChecked,
+        isTreeRowChecked,
+        isTreeRowPartial,
+        treeRowAttrs,
+        treeRowTabindex,
+        onTreeRowClick,
+        onTreeKeydown
+    };
 }

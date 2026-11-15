@@ -1,8 +1,7 @@
-import type { RowSelectionState } from '@tanstack/vue-table';
+import { isChecked, isPartialChecked, type TreeSelectionKeys } from '@/components/tree/model';
 
-// The checkbox selection of a table with sub-rows, PrimeVue 4.5.5 TreeTableRow's toggleCheckbox, propagateDown and
-// propagateUp. The state holds checked rows only: a row is partly checked exactly when it is not checked and a
-// descendant is, which is what PrimeVue's stored partialChecked comes to under its own propagation.
+// The checkbox selection of a table with sub-rows: PrimeVue 4.5.5 TreeTableRow's toggleCheckbox, propagateDown and
+// propagateUp, over the same selectionKeys record ({ checked, partialChecked } per key).
 
 interface TreeRow {
     id: string;
@@ -10,24 +9,29 @@ interface TreeRow {
     getParentRow: () => TreeRow | undefined;
 }
 
-/** Toggles a row as its checkbox does: it and every descendant take the new state, then each ancestor is recomputed. */
-export function toggleTreeChecked<TRow extends TreeRow>(row: TRow, state: RowSelectionState): RowSelectionState {
-    const next = { ...state };
-    const check = !next[row.id];
+const CHECKED = { checked: true, partialChecked: false };
+
+/**
+ * Toggles a row as its checkbox does: it and every descendant take the new state, then each ancestor is recomputed.
+ * TreeTable's propagateUp, unlike Tree's, leaves `{ checked: false, partialChecked: false }` on an ancestor with
+ * nothing checked below it rather than removing the key.
+ */
+export function toggleTreeChecked(row: TreeRow, keys: TreeSelectionKeys | null | undefined): { keys: TreeSelectionKeys; check: boolean } {
+    const next: TreeSelectionKeys = { ...keys };
+    const check = !isChecked(keys, row.id);
     const down = (current: TreeRow): void => {
-        if (check) next[current.id] = true;
+        if (check) next[current.id] = { ...CHECKED };
         else delete next[current.id];
         current.subRows.forEach(down);
     };
     down(row);
-    // propagateUp: checked once every child is, after a check; otherwise not checked (partial or clear).
     for (let parent = row.getParentRow(); parent; parent = parent.getParentRow()) {
-        if (check && parent.subRows.every((child) => next[child.id])) next[parent.id] = true;
-        else delete next[parent.id];
+        const children = parent.subRows;
+        const checkedChildCount = children.filter((child) => isChecked(next, child.id)).length;
+        const childPartialSelected = children.some((child) => !isChecked(next, child.id) && isPartialChecked(next, child.id));
+        if (check && checkedChildCount === children.length) next[parent.id] = { ...CHECKED };
+        else if (childPartialSelected || (checkedChildCount > 0 && checkedChildCount !== children.length)) next[parent.id] = { checked: false, partialChecked: true };
+        else next[parent.id] = { checked: false, partialChecked: false };
     }
-    return next;
-}
-
-export function isTreePartialChecked(row: TreeRow, state: RowSelectionState): boolean {
-    return !state[row.id] && row.subRows.some((child) => state[child.id] || isTreePartialChecked(child, state));
+    return { keys: next, check };
 }

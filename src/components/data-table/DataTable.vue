@@ -14,6 +14,7 @@
     import { shiftSpaceSelection } from './singleSelection';
     import { useSelectionModel } from './useSelectionModel';
     import { useTreeTable } from './useTreeTable';
+    import type { TreeSelectionKeys } from '@/components/tree/model';
     import { features, type DataTableFeatures } from './features';
     import { cloneFilterValue, useFilterDrafts, type InitialColumnFilter } from './filterDrafts';
     import type { DataTableColumnFilter, DataTableColumnMeta } from './filters';
@@ -35,6 +36,8 @@
             subRowsKey?: keyof TData & string;
             /** PrimeVue TreeTable's indentation: rem of left margin on a sub-row's toggle per level. */
             indentation?: number;
+            /** PrimeVue TreeTable's expandedKeys: `true` per expanded row key; a local copy follows the prop. */
+            expandedKeys?: Record<string, boolean> | null;
             loading?: boolean;
             showGridlines?: boolean;
             rowHover?: boolean;
@@ -63,6 +66,7 @@
             selectionColumnClass: undefined,
             subRowsKey: undefined,
             indentation: 1,
+            expandedKeys: null,
             loading: false,
             showGridlines: false,
             rowHover: false,
@@ -82,7 +86,18 @@
 
     const selection = defineModel<TData[]>('selection', { default: () => [] });
     const globalFilter = defineModel<string>('globalFilter', { default: '' });
-    const emit = defineEmits<{ 'row-click': [row: TData]; 'row-select': [row: TData]; 'row-unselect': [row: TData] }>();
+    // PrimeVue TreeTable's selectionKeys in checkbox mode: { checked, partialChecked } per key.
+    const selectionKeys = defineModel<TreeSelectionKeys | null>('selectionKeys', { default: null });
+    const emit = defineEmits<{
+        'row-click': [row: TData];
+        'row-select': [row: TData];
+        'row-unselect': [row: TData];
+        'update:expandedKeys': [keys: Record<string, boolean>];
+        'node-expand': [node: TData];
+        'node-collapse': [node: TData];
+        'node-select': [node: TData];
+        'node-unselect': [node: TData];
+    }>();
     const slots = useSlots();
     // A column's filter-<id>, filter-clear-<id> and filter-apply-<id> slots are handed to its header cell.
     const filterSlotNames = computed(() => Object.keys(slots).filter((name) => name.startsWith('filter-')));
@@ -101,13 +116,22 @@
         target.value = typeof updater === 'function' ? (updater as (old: T) => T)(target.value) : updater;
     }
 
-    const { treeColumnId, treeCheckbox, selectionColumnShown, toggleTreeRowChecked, isTreeRowPartial, treeRowAttrs, treeRowTabindex, onTreeRowClick, onTreeKeydown } = useTreeTable<TData>({
+    const tree = useTreeTable<TData>({
         props,
         rowSelection,
+        selectionKeys,
+        events: {
+            expandedKeys: (keys) => emit('update:expandedKeys', keys),
+            expand: (node) => emit('node-expand', node),
+            collapse: (node) => emit('node-collapse', node),
+            select: (node) => emit('node-select', node),
+            unselect: (node) => emit('node-unselect', node)
+        },
         // Annotated, or the table's inferred type would depend on the columns this call decides.
         table: (): TanStackTable<DataTableFeatures, TData> => table,
         pageRows: (): Row<DataTableFeatures, TData>[] => pageRows.value
     });
+    const { treeCheckbox, selectionColumnShown } = tree;
     const selectionColumn = createSelectionColumn<TData>(rowSelection, toggleAllRows);
     const expanderColumn = createExpanderColumn<TData>();
 
@@ -173,7 +197,7 @@
             },
             // Grouped leaves only render when their group is open, so grouping forces every row expanded.
             get expanded() {
-                return props.groupBy ? true : expanded.value;
+                return props.groupBy ? true : props.subRowsKey ? tree.expandedKeys.value : expanded.value;
             },
             get pagination() {
                 return props.paginator ? pagination.value : ALL_ROWS;
@@ -198,7 +222,7 @@
         onColumnFiltersChange: (updater) => apply(columnFilters, updater),
         onGlobalFilterChange: (updater) => apply(globalFilter, updater),
         onRowSelectionChange: (updater) => apply(rowSelection, updater),
-        onExpandedChange: (updater) => apply(expanded, updater),
+        onExpandedChange: (updater) => (props.subRowsKey ? tree.onExpandedChange(updater) : apply(expanded, updater)),
         onPaginationChange: (updater) => apply(pagination, updater)
     });
     bindTable(table);
@@ -277,7 +301,7 @@
     // PrimeVue binds tabindex -1 on every row. A selectionMode table makes its first row the tab stop while nothing
     // is selected, a tree its first row. Keys and clicks then move the stop on the DOM, as PrimeVue does.
     function rowTabindex(row: TableRowModel): number {
-        if (props.subRowsKey) return treeRowTabindex(row);
+        if (props.subRowsKey) return tree.treeRowTabindex(row);
         if (props.selectionMode) return row.id === pageRows.value[0]?.id && selection.value.length === 0 ? 0 : -1;
         return -1;
     }
@@ -303,13 +327,13 @@
 
     function onRowClick(event: MouseEvent, row: TableRowModel): void {
         if (isClickable(event.target)) return;
-        if (props.subRowsKey) onTreeRowClick(event);
+        if (props.subRowsKey) tree.onTreeRowClick(event);
         activateRow(event, row);
     }
 
     function onRowKeydown(event: KeyboardEvent, row: TableRowModel): void {
         if (props.subRowsKey) {
-            onTreeKeydown(event, row);
+            tree.onTreeKeydown(event, row);
         } else if (props.selectionMode) {
             // PrimeVue's handlers read the selection prop, which its own emits do not change until the next render.
             const before = singleSelection.value;
@@ -408,7 +432,7 @@
                                     :data-selectable-row="props.selectionMode ? true : undefined"
                                     :aria-selected="props.selectionMode ? row.getIsSelected() : undefined"
                                     :tabindex="rowTabindex(row)"
-                                    v-bind="treeRowAttrs(row)"
+                                    v-bind="tree.treeRowAttrs(row)"
                                     @click="onRowClick($event, row)"
                                     @keydown="onRowKeydown($event, row)"
                                 >
@@ -426,16 +450,16 @@
                                         :style="pinStyle(cell.column, hasFrozen)"
                                     >
                                         <DataTableTreeCell
-                                            v-if="cell.column.id === treeColumnId()"
+                                            v-if="cell.column.id === tree.treeColumnId()"
                                             :level="row.depth"
                                             :indentation="props.indentation"
                                             :leaf="!row.getCanExpand()"
                                             :expanded="row.getIsExpanded()"
                                             :checkbox="treeCheckbox"
-                                            :checked="row.getIsSelected()"
-                                            :partial="isTreeRowPartial(row)"
-                                            @toggle="row.toggleExpanded()"
-                                            @checkbox-toggle="toggleTreeRowChecked(row)"
+                                            :checked="tree.isTreeRowChecked(row)"
+                                            :partial="tree.isTreeRowPartial(row)"
+                                            @toggle="tree.toggleTreeRowExpanded(row)"
+                                            @checkbox-toggle="tree.toggleTreeRowChecked(row)"
                                         >
                                             <FlexRender :cell="cell" />
                                         </DataTableTreeCell>

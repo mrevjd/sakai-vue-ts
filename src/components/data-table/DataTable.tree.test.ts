@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
-import { nextTick } from 'vue';
+import { nextTick, toRaw } from 'vue';
 import { tracked, unmountTracked } from '@/test/tracked';
 import { createColumns, DataTable } from './index';
 
@@ -251,6 +251,87 @@ describe('DataTable as a TreeTable in checkbox mode', () => {
             await press(row('Readme.md'), 'ArrowLeft');
             // Readme sits at the root, collapsed: PrimeVue returns for a level 0 row that is not expanded.
             expect(document.activeElement).toBe(row('Readme.md'));
+        });
+    });
+
+    // PrimeVue TreeTable's models: selectionKeys ({ checked, partialChecked } per key), expandedKeys, and the node events.
+    describe('selectionKeys, expandedKeys and node events', () => {
+        const checked = { checked: true, partialChecked: false };
+        const partial = { checked: false, partialChecked: true };
+        const cleared = { checked: false, partialChecked: false };
+
+        function makeLogged(props: Record<string, unknown> = {}) {
+            const log: [string, unknown][] = [];
+            const wrapper = make({
+                'onUpdate:selectionKeys': (keys: unknown) => log.push(['update:selectionKeys', keys]),
+                'onUpdate:expandedKeys': (keys: unknown) => log.push(['update:expandedKeys', keys]),
+                'onNode-select': (node: FileRow) => log.push(['node-select', node.key]),
+                'onNode-unselect': (node: FileRow) => log.push(['node-unselect', node.key]),
+                'onNode-expand': (node: FileRow) => log.push(['node-expand', node.key]),
+                'onNode-collapse': (node: FileRow) => log.push(['node-collapse', node.key]),
+                ...props
+            });
+            return { wrapper, log };
+        }
+
+        it('emits update:selectionKeys with PrimeVue propagation, then node-select with the node', async () => {
+            const { wrapper, log } = makeLogged();
+            await click(toggle('Documents'));
+            await click(toggle('Work'));
+            log.length = 0;
+            await click(checkbox('Expenses.doc'));
+            expect(log).toEqual([
+                ['update:selectionKeys', { '0-0-0': checked, '0-0': partial, '0': partial }],
+                ['node-select', '0-0-0']
+            ]);
+            // The page's own node object (behind the reactive props proxy VTU mounts with).
+            expect(toRaw(wrapper.emitted('node-select')![0]![0])).toBe(data[0]!.children![0]!.children![0]);
+        });
+
+        it('keeps a cleared entry for a parent left with nothing checked, as TreeTable propagateUp does, and emits node-unselect', async () => {
+            const { log } = makeLogged();
+            await click(toggle('Events'));
+            log.length = 0;
+            await click(checkbox('Meeting'));
+            await click(checkbox('Meeting'));
+            expect(log.slice(2)).toEqual([
+                ['update:selectionKeys', { '2': cleared }],
+                ['node-unselect', '2-0']
+            ]);
+            expect(state('Events')).toBe('unchecked');
+        });
+
+        it('renders the checkboxes from a selectionKeys prop as given, a parent of seeded children included', async () => {
+            make({ selectionKeys: { '2-0': checked, '0': partial, '0-1': checked } });
+            await click(toggle('Documents'));
+            await click(toggle('Events'));
+            expect(state('Meeting')).toBe('checked');
+            expect(state('Events')).toBe('unchecked');
+            expect(state('Documents')).toBe('indeterminate');
+            expect(state('Home')).toBe('checked');
+            expect(state('Work')).toBe('unchecked');
+            expect(row('Home').getAttribute('aria-checked')).toBe('true');
+            expect(row('Events').hasAttribute('aria-checked')).toBe(false);
+        });
+
+        it('follows an expandedKeys prop and reports toggles as node-expand or node-collapse, then update:expandedKeys', async () => {
+            const { log } = makeLogged({ expandedKeys: { '0': true } });
+            expect(rows().map((tr) => tr.querySelector('td')!.textContent!.trim())).toEqual(['Documents', 'Work', 'Home', 'Readme.md', 'Events']);
+            await click(toggle('Work'));
+            await click(toggle('Documents'));
+            expect(log).toEqual([
+                ['node-expand', '0-0'],
+                ['update:expandedKeys', { '0': true, '0-0': true }],
+                ['node-collapse', '0'],
+                ['update:expandedKeys', { '0-0': true }]
+            ]);
+            expect(rows()).toHaveLength(3);
+        });
+
+        it('still lists the checked rows in v-model:selection', async () => {
+            const wrapper = make();
+            await click(checkbox('Events'));
+            expect(lastSelection(wrapper)).toEqual(['2', '2-0']);
         });
     });
 });
