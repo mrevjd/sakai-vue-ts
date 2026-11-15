@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backspaceEdit, createNumberInputFormat, deleteEdit, insertEdit, renderEdit } from './numberInput';
+import { addWithPrecision, backspaceEdit, createNumberInputFormat, deleteEdit, insertEdit, renderEdit, validateValue } from './numberInput';
 
 // The runtime's default locale, which PrimeVue's InputNumber also uses when no locale is given.
 const group = new Intl.NumberFormat(undefined, { useGrouping: true }).format(1000000).replace(/\d/g, '').charAt(0);
@@ -79,5 +79,52 @@ describe('editing, as InputNumber edits its text', () => {
         const all = backspaceEdit(format, thousand, 0, thousand.length);
         expect(all).toEqual({ valueStr: '', operation: 'delete-range' });
         expect(renderEdit(format, thousand, 0, thousand.length, '', '', 'delete-range').text).toBe('');
+    });
+});
+
+describe('formats beyond the jump input', () => {
+    it('reads and writes currency with its symbol, grouping and two fraction digits', () => {
+        const format = createNumberInputFormat({ locale: 'en-US', mode: 'currency', currency: 'USD' });
+        expect(format.format(1234.5)).toBe('$1,234.50');
+        expect(format.parse('$1,234.50')).toBe(1234.5);
+        expect(format.prefixChar).toBe('$');
+        expect(format.suffixChar).toBe('');
+        expect(format.resolvedMaxFractionDigits).toBe(2);
+    });
+
+    it('takes the decimal and group signs of the locale, and either mark as the decimal sign in French', () => {
+        const german = createNumberInputFormat({ locale: 'de-DE', minFractionDigits: 2 });
+        expect(german.format(1234.5)).toBe('1.234,50');
+        expect(german.parse('1.234,5')).toBe(1234.5);
+        expect([german.isDecimalSign(','), german.isDecimalSign('.')]).toEqual([true, false]);
+        const french = createNumberInputFormat({ locale: 'fr-FR' });
+        expect([french.isDecimalSign(','), french.isDecimalSign('.')]).toEqual([true, true]);
+    });
+
+    it('wraps the prefix and suffix props round the number and parses them away', () => {
+        const format = createNumberInputFormat({ locale: 'en-US', prefix: '~', suffix: ' km' });
+        expect(format.format(12)).toBe('~12 km');
+        expect(format.parse('~1,200 km')).toBe(1200);
+    });
+
+    it('shows a value without grouping, or without Intl when format is off', () => {
+        expect(createNumberInputFormat({ locale: 'en-US', format: false }).format(1234.5)).toBe('1234.5');
+        expect(createNumberInputFormat({ locale: 'en-US', useGrouping: false }).format(1234)).toBe('1234');
+    });
+});
+
+describe('spinning and committing', () => {
+    it('adds at the precision of the longer fraction, and concatenates onto a lone minus as InputNumber does', () => {
+        expect(addWithPrecision(0.1, 0.2)).toBe(0.3);
+        expect(addWithPrecision(1.25, 1)).toBe(2.25);
+        expect(addWithPrecision('-', 1)).toBe(-1);
+        expect(addWithPrecision('-', -1)).toBeNaN();
+    });
+
+    it('holds a value to min and max and reads a lone minus as no value', () => {
+        expect(validateValue(5, 0, 3)).toBe(3);
+        expect(validateValue(-5, 0, null)).toBe(0);
+        expect(validateValue('-', 0, 3)).toBeNull();
+        expect(validateValue(2, null, null)).toBe(2);
     });
 });

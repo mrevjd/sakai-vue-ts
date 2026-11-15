@@ -89,12 +89,15 @@
             case 'Backspace': {
                 event.preventDefault();
                 const result = backspaceEdit(numberFormat, input.value, start, end);
+                // InputNumber moves the caret first when it sits past a suffix, which the jump input has none of.
+                if (result.selection !== undefined) input.setSelectionRange(result.selection, result.selection);
                 edit(input, result.valueStr, '', result.operation);
                 break;
             }
             case 'Delete': {
                 event.preventDefault();
                 const result = deleteEdit(numberFormat, input.value, start, end);
+                if (result.selection !== undefined) input.setSelectionRange(result.selection, result.selection);
                 edit(input, result.valueStr, '', result.operation);
                 break;
             }
