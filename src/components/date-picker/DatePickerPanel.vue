@@ -136,10 +136,15 @@
         if (handled) event.stopPropagation();
     }
 
-    // PrimeVue traps Tab on every cell and button of its overlay. Not inline: PrimeVue does it there too, where it
-    // leaves no way to Tab out of the calendar (see the task 15 report).
+    // PrimeVue traps Tab on every cell and button of its overlay. Not inline: PrimeVue 4.5.5 does it there too, and
+    // with every key's default prevented on its day cells, Tab never leaves an inline calendar; that keyboard trap
+    // is not copied.
     function onKeydown(event: KeyboardEvent): void {
-        if (event.code === 'Tab' && props.overlay && root.value) trapFocus(root.value, event);
+        if (event.code !== 'Tab' || !props.overlay || !root.value) return;
+        trapFocus(root.value, event);
+        // Reka's FocusScope around the popover content handles Tab on the same dispatch, ignores defaultPrevented,
+        // and would wrap focus a second time when the trap has just landed on its first or last tabbable.
+        event.stopPropagation();
     }
 
     function onNavClick(event: MouseEvent, direction: -1 | 1): void {

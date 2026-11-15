@@ -101,7 +101,8 @@ describe('DatePicker day grid keyboard (PrimeVue onDateCellKeydown)', () => {
         expect(day('2026-11-14').tabIndex).toBe(-1);
     });
 
-    // PrimeVue 4.5.5, run, leaves focus on the page body here; see the Fix round 1 report.
+    // PrimeVue 4.5.5, run in jsdom, hides the overlay here and sets its focused flag but focuses nothing, so focus
+    // falls to the page body; the field gets it back instead, as after Escape.
     it('closes with Alt+ArrowUp and hands focus back to the field', async () => {
         await openOn(new Date(2026, 10, 14));
         const cell = day('2026-11-14');
@@ -165,7 +166,9 @@ describe('DatePicker overlay focus trap (PrimeVue trapFocus)', () => {
         expect(focusedLabel()).toBe('Next Year');
     });
 
-    // PrimeVue also traps Tab in an inline calendar, where it is a keyboard trap; see the Fix round 1 report.
+    // PrimeVue 4.5.5, run in jsdom, traps Tab in an inline calendar too: Tab on a day is swallowed (every key's
+    // default is prevented there) and Tab elsewhere cycles inside, so once focus is in, Tab never leaves. That
+    // keyboard trap is not copied.
     it('does not trap Tab in an inline calendar', async () => {
         mountDatePicker({ inline: true, modelValue: new Date(2026, 10, 14) });
         const next = slot('date-picker-next');
@@ -182,4 +185,48 @@ describe('DatePicker overlay focus trap (PrimeVue trapFocus)', () => {
         await settle();
         expect(focusedLabel()).toBe('2026-11-20');
     });
+});
+
+// Every stop, pressing Tab (or Shift+Tab) on wherever focus is now, never refocusing between presses, so a second
+// handler moving focus again after the trap shows up as a skipped or repeated stop.
+describe('DatePicker overlay Tab order, every stop (PrimeVue trapFocus)', () => {
+    function stop(): string | undefined {
+        const active = document.activeElement as HTMLElement | null;
+        return active?.getAttribute('data-value') ?? active?.getAttribute('aria-label') ?? text(active);
+    }
+
+    async function walk(start: HTMLElement, steps: number, shiftKey = false): Promise<string[]> {
+        start.focus();
+        const seen = [stop()!];
+        for (let i = 0; i < steps; i++) {
+            press(document.activeElement!, 'Tab', { shiftKey });
+            await settle();
+            seen.push(stop()!);
+        }
+        return seen;
+    }
+
+    const dateStops = ['Previous Month', 'Choose Month', 'Choose Year', 'Next Month', '2026-11-14'];
+    const monthStops = ['Previous Year', 'Choose Year', 'Next Year', 'Nov'];
+    const bar = ['Today', 'Clear'];
+
+    for (const showButtonBar of [false, true]) {
+        const label = showButtonBar ? 'with the button bar' : 'without the button bar';
+
+        it(`cycles the day grid's stops forward and back, ${label}`, async () => {
+            await openOn(new Date(2026, 10, 14), { showButtonBar });
+            const stops = showButtonBar ? [...dateStops, ...bar] : dateStops;
+            expect(await walk(slot('date-picker-prev'), stops.length)).toEqual([...stops, stops[0]]);
+            expect(await walk(slot('date-picker-prev'), stops.length, true)).toEqual([stops[0], ...[...stops].reverse()]);
+        });
+
+        it(`cycles the month view's stops forward and back, ${label}`, async () => {
+            await openOn(new Date(2026, 10, 14), { showButtonBar });
+            await click(slot('date-picker-select-month'));
+            await settle();
+            const stops = showButtonBar ? [...monthStops, ...bar] : monthStops;
+            expect(await walk(slot('date-picker-prev'), stops.length)).toEqual([...stops, stops[0]]);
+            expect(await walk(slot('date-picker-prev'), stops.length, true)).toEqual([stops[0], ...[...stops].reverse()]);
+        });
+    }
 });
