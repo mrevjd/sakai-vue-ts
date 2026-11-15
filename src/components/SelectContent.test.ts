@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { SelectContentProps } from 'reka-ui';
+import { afterAll, afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { defineComponent, nextTick, ref } from 'vue';
 import SelectContent from './SelectContent.vue';
 import { Select, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -30,6 +31,21 @@ const Harness = defineComponent({
             </div>
             <button type="button" data-testid="outside" @click="outsideClicks++">Outside</button>
         </div>`
+});
+
+// A call site that overrides the defaults and adds a class, to show the wrapper forwards what it is given.
+const Overriding = defineComponent({
+    components: { UiSelect: Select, SelectContent, SelectItem, SelectTrigger, SelectValue },
+    setup() {
+        return { value: ref('a') };
+    },
+    template: `
+        <UiSelect v-model="value">
+            <SelectTrigger aria-label="Pick"><SelectValue /></SelectTrigger>
+            <SelectContent position="item-aligned" class="w-40">
+                <SelectItem value="a">A</SelectItem>
+            </SelectContent>
+        </UiSelect>`
 });
 
 function content(): Element | null {
@@ -79,6 +95,20 @@ describe('SelectContent (PrimeVue Select overlay)', () => {
         document.body.innerHTML = '';
         document.body.removeAttribute('style');
         vi.restoreAllMocks();
+    });
+
+    it("types its props as Reka's SelectContentProps, so call sites are checked", () => {
+        type Props = InstanceType<typeof SelectContent>['$props'];
+        expectTypeOf<Props['position']>().toEqualTypeOf<SelectContentProps['position']>();
+        expectTypeOf<Props['sideOffset']>().toEqualTypeOf<SelectContentProps['sideOffset']>();
+    });
+
+    it('forwards what a call site passes over its own defaults', async () => {
+        const wrapper = tracked(mount(Overriding, { attachTo: document.body }));
+        await openSelect(wrapper);
+        // item-aligned placement reports no side, popper placement does.
+        expect(content()!.hasAttribute('data-side')).toBe(false);
+        expect(content()!.className).toContain('w-40');
     });
 
     it('leaves the page scrollable and clickable while open', async () => {
