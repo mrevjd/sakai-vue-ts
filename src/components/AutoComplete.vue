@@ -1,7 +1,7 @@
 <script setup lang="ts">
-    import { ComboboxInput, type AcceptableValue } from 'reka-ui';
+    import { ComboboxInput, ComboboxRoot, type AcceptableValue } from 'reka-ui';
     import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
-    import { Combobox, ComboboxAnchor, ComboboxGroup, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
+    import { ComboboxAnchor, ComboboxGroup, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
     import { IconAngleDown, IconTimes } from '@/components/icons';
     import { cn } from '@/lib/utils';
     import { optionLabel as labelOf, sameOption } from '@/utils/optionAccess';
@@ -49,6 +49,14 @@
     let dirty = false;
     let searchTimeout: ReturnType<typeof setTimeout> | undefined;
     const anchor = ref<{ $el: HTMLElement } | null>(null);
+    // Reka's root, not the vendored Combobox: the vendored wrapper does not pass on the root's exposed highlightSelected.
+    const root = ref<{ highlightSelected?: () => void } | null>(null);
+    // PrimeVue's `clicked`: set by a click on the field, cleared by the next key, so the first arrow after a click
+    // goes to the first or last suggestion rather than the chosen one.
+    let clicked = false;
+    // Whether an option has been focused since the list opened (PrimeVue's focusedOptionIndex !== -1). PrimeVue's
+    // autoOptionFocus is off, so until an arrow key or the pointer reaches one, none is highlighted.
+    let optionFocused = false;
 
     function input(): HTMLInputElement | null {
         return anchor.value?.$el.querySelector<HTMLInputElement>('[data-slot=auto-complete-input]') ?? null;
@@ -65,6 +73,7 @@
     );
 
     function show(): void {
+        dirty = true;
         open.value = true;
     }
 
@@ -73,6 +82,8 @@
         setTimeout(() => {
             dirty = isFocus;
             open.value = false;
+            clicked = false;
+            optionFocused = false;
             if (isFocus) input()?.focus();
         }, 0);
     }
@@ -93,6 +104,7 @@
             hide();
             emit('clear');
         } else if (text.length >= props.minLength) {
+            optionFocused = false;
             searchTimeout = setTimeout(() => search(text, 'input'), props.delay);
         } else {
             searching.value = false;
@@ -139,6 +151,40 @@
         if (!value) open.value = false;
     }
 
+    // Reka highlights the first suggestion whenever the list fills or the text changes; PrimeVue highlights none
+    // until asked, so a highlight nobody asked for is dropped through Reka's own pointerleave handler.
+    function onHighlight(): void {
+        // The root component's $el is a fragment's text node; Reka's listener is on the element it renders.
+        if (!optionFocused) anchor.value?.$el.closest('[data-slot=combobox]')?.dispatchEvent(new Event('pointerleave'));
+    }
+
+    function onListPointerMove(): void {
+        optionFocused = true;
+    }
+
+    // PrimeVue's first ArrowDown or ArrowUp goes to the chosen suggestion (findFirstFocusedOptionIndex) unless the
+    // field was just clicked; Reka's goes to the first or last. Taken in the capture phase, before Reka's handler
+    // on the input, and only for that first arrow: later ones are Reka's, which PrimeVue's match.
+    function onKeydownCapture(event: KeyboardEvent): void {
+        if (event.code !== 'ArrowDown' && event.code !== 'ArrowUp') return;
+        if (!open.value || optionFocused || event.target !== input()) return;
+        optionFocused = true;
+        if (!clicked && props.suggestions.some(isSelected)) {
+            event.preventDefault();
+            event.stopPropagation();
+            clicked = false;
+            root.value?.highlightSelected?.();
+        }
+    }
+
+    // PrimeVue's onContainerClick: a click anywhere on the field but the arrow button focuses the input.
+    function onContainerClick(event: MouseEvent): void {
+        clicked = true;
+        const dropdown = anchor.value?.$el.querySelector('[data-slot=auto-complete-dropdown]');
+        if (props.disabled || searching.value || (dropdown && dropdown.contains(event.target as Node))) return;
+        input()?.focus();
+    }
+
     function chips(): unknown[] {
         return props.multiple && Array.isArray(model.value) ? model.value : [];
     }
@@ -171,6 +217,8 @@
     // ArrowLeft from an empty input focuses the container and lets the same press step onto the last chip, while
     // every other case stops the event so the container does not act on it as well.
     function onInputKeydown(event: KeyboardEvent): void {
+        // PrimeVue's onKeyDown clears `clicked` after every key.
+        clicked = false;
         if (props.disabled) {
             event.preventDefault();
             return;
@@ -247,7 +295,9 @@
 
 <template>
     <!-- Both search-term resets are off: the query is owned here and by the parent, not by Reka's input. -->
-    <Combobox
+    <ComboboxRoot
+        ref="root"
+        data-slot="combobox"
         :model-value="rekaModel"
         :multiple="props.multiple"
         :open="open"
@@ -257,6 +307,7 @@
         :reset-search-term-on-blur="false"
         :by="(a: unknown, b: unknown) => sameOption(a, b, props.optionLabel)"
         @update:open="onOpenRequest"
+        @highlight="onHighlight"
     >
         <!-- In multiple mode this is PrimeVue's chip container: a horizontal listbox of the chosen values that ArrowLeft from the input moves into. -->
         <ComboboxAnchor
@@ -268,7 +319,9 @@
             :aria-activedescendant="focusedChip !== -1 ? chipId(focusedChip) : undefined"
             data-slot="auto-complete"
             @keydown="onContainerKeydown"
+            @keydown.capture="onKeydownCapture"
             @blur="onContainerBlur"
+            @click="onContainerClick"
         >
             <span
                 v-for="(item, index) in chips()"
@@ -317,7 +370,8 @@
              cap with overflow hidden clipped long lists instead, so it is lifted (tailwind-merge drops max-h-72 for
              max-h-[none], not for max-h-none). -->
         <ComboboxList class="max-h-[none] w-(--reka-combobox-trigger-width) p-1">
-            <div class="overflow-auto" :style="{ maxHeight: props.scrollHeight }" data-slot="auto-complete-list">
+            <!-- PrimeVue's focusOnHover: the pointer focuses the option it moves over, so that highlight stays. -->
+            <div class="overflow-auto" :style="{ maxHeight: props.scrollHeight }" data-slot="auto-complete-list" @pointermove.capture="onListPointerMove">
                 <!-- PrimeVue's emptySearchMessage; the list opens only for a finished search, so this never shows mid-search. -->
                 <div v-if="props.suggestions.length === 0" class="px-2 py-1.5 text-sm" data-slot="auto-complete-empty">No results found</div>
                 <ComboboxGroup>
@@ -334,5 +388,5 @@
                 </ComboboxGroup>
             </div>
         </ComboboxList>
-    </Combobox>
+    </ComboboxRoot>
 </template>

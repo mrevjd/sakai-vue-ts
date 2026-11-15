@@ -169,6 +169,22 @@ describe('AutoComplete', () => {
             expect(wrapper.emitted('complete')).toHaveLength(1);
         });
 
+        it('does not search again on focus once a search has opened the list, as show() marks the field dirty', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, completeOnFocus: true });
+            const field = wrapper.get('input').element;
+            field.focus();
+            await type(wrapper, 'au');
+            await nextTick();
+            // Leaving before the search fires clears dirty; the answer arriving afterwards sets it again.
+            field.blur();
+            vi.advanceTimersByTime(300);
+            expect(wrapper.emitted('complete')).toEqual([[{ query: '' }], [{ query: 'au' }]]);
+            await wrapper.setProps({ suggestions: countries });
+            await nextTick();
+            field.focus();
+            expect(wrapper.emitted('complete')).toHaveLength(2);
+        });
+
         it('searches the current text on first focus with completeOnFocus', async () => {
             const wrapper = mountAuto({ modelValue: [], multiple: true, completeOnFocus: true });
             await wrapper.get('input').trigger('focus');
@@ -310,6 +326,91 @@ describe('AutoComplete', () => {
             container(wrapper).blur();
             await nextTick();
             expect(wrapper.findAll('[data-slot=auto-complete-chip]').some((chip) => chip.attributes('data-focused'))).toBe(false);
+        });
+    });
+
+    // PrimeVue's autoOptionFocus is off: nothing is highlighted until an arrow key, and the first arrow goes to the
+    // chosen suggestion (findFirstFocusedOptionIndex) unless the field was just clicked (onContainerClick's
+    // `clicked`), when it goes to the first or last suggestion.
+    describe('first arrow key and container click (PrimeVue onContainerClick, onArrowDownKey, onArrowUpKey)', () => {
+        const three = [...countries, { name: 'Brazil', code: 'BR' }];
+
+        beforeEach(() => {
+            // Real clock: the anchor's capture listener and the input's own would share a frozen timestamp.
+            vi.useRealTimers();
+        });
+
+        const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        function highlighted(): string[] {
+            return suggestions()
+                .filter((option) => option.hasAttribute('data-highlighted'))
+                .map((option) => option.textContent!.trim());
+        }
+
+        async function openThree(wrapper: Wrapper): Promise<HTMLInputElement> {
+            const field = wrapper.get('input').element;
+            field.focus();
+            await type(wrapper, 'a');
+            await wait();
+            await wrapper.setProps({ suggestions: three });
+            await wait(20);
+            return field;
+        }
+
+        async function arrow(field: HTMLElement, code: 'ArrowDown' | 'ArrowUp'): Promise<void> {
+            field.dispatchEvent(new KeyboardEvent('keydown', { key: code, code, bubbles: true, cancelable: true }));
+            await wait(20);
+        }
+
+        it('highlights nothing when the list opens', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            await openThree(wrapper);
+            expect(suggestions()).toHaveLength(3);
+            expect(highlighted()).toEqual([]);
+        });
+
+        it('sends the first ArrowDown to the chosen suggestion', async () => {
+            const wrapper = mountAuto({ modelValue: [three[2]], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            await arrow(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Brazil']);
+        });
+
+        it('sends the first ArrowDown to the first suggestion and ArrowUp to the last when nothing is chosen', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            await arrow(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Australia']);
+            const other = mountAuto({ modelValue: [], multiple: true, delay: 0 });
+            wrapper.unmount();
+            const otherField = await openThree(other);
+            await arrow(otherField, 'ArrowUp');
+            expect(highlighted()).toEqual(['Brazil']);
+        });
+
+        it('sends the first ArrowDown to the first suggestion after a click on the field, even with one chosen', async () => {
+            const wrapper = mountAuto({ modelValue: [three[2]], multiple: true, delay: 0 });
+            const field = await openThree(wrapper);
+            wrapper.get('[data-slot=auto-complete]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await arrow(field, 'ArrowDown');
+            expect(highlighted()).toEqual(['Australia']);
+        });
+
+        it('focuses the input when the field around it is clicked', async () => {
+            const wrapper = mountAuto({ modelValue: [three[0]], multiple: true });
+            const chip = wrapper.get('[data-slot=auto-complete-chip]').element;
+            chip.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            expect(document.activeElement).toBe(wrapper.get('input').element);
+            (document.activeElement as HTMLElement).blur();
+            wrapper.get('[data-slot=auto-complete]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            expect(document.activeElement).toBe(wrapper.get('input').element);
+        });
+
+        it('does not take focus when disabled', async () => {
+            const wrapper = mountAuto({ modelValue: [], multiple: true, disabled: true });
+            wrapper.get('[data-slot=auto-complete]').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            expect(document.activeElement).not.toBe(wrapper.get('input').element);
         });
     });
 
