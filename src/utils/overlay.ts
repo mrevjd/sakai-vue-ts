@@ -139,6 +139,9 @@ export const MENU_Z_INDEX = 1000;
 // PrimeVue's default `$primevue.config.zIndex.overlay`.
 export const OVERLAY_Z_INDEX = 1000;
 
+// PrimeVue's default `$primevue.config.zIndex.modal`.
+export const MODAL_Z_INDEX = 1100;
+
 // primevue/utils blockBodyScroll and unblockBodyScroll: the body gets the p-overflow-hidden class (overflow hidden and
 // a right padding of --p-scrollbar-width, both important, in assets/layout/_utils.scss) so the page stops scrolling
 // without shifting. PrimeVue keeps no count, so closing one of two blocking overlays unblocked the page under the

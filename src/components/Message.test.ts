@@ -25,9 +25,17 @@ describe('Message', () => {
     // B87: primevue/message renders its icon span only when `icon` is set; there is no per-severity default.
     it('shows no icon unless one is passed, for every severity', () => {
         for (const severity of ['success', 'info', 'warn', 'error', 'secondary', 'contrast'] as const) {
-            expect(mount(Message, { props: { severity }, slots: { default: 'Text' } }).find('svg').exists()).toBe(false);
+            expect(
+                mount(Message, { props: { severity }, slots: { default: 'Text' } })
+                    .find('svg')
+                    .exists()
+            ).toBe(false);
         }
-        expect(mount(Message, { props: { severity: 'error', icon: IconTimesCircle } }).find('svg').exists()).toBe(true);
+        expect(
+            mount(Message, { props: { severity: 'error', icon: IconTimesCircle } })
+                .find('svg')
+                .exists()
+        ).toBe(true);
     });
 
     // primevue/message root: role alert, aria-live assertive, aria-atomic true.
@@ -39,7 +47,15 @@ describe('Message', () => {
 
     // PrimeVue draws the text wrapper only when the default slot is given (the icon-only email message has none).
     it('renders no text wrapper without default slot content', () => {
-        expect(mount(Message, { props: { icon: IconTimesCircle } }).find('[data-slot=alert-description]').exists()).toBe(false);
-        expect(mount(Message, { slots: { default: 'Text' } }).find('[data-slot=alert-description]').exists()).toBe(true);
+        expect(
+            mount(Message, { props: { icon: IconTimesCircle } })
+                .find('[data-slot=alert-description]')
+                .exists()
+        ).toBe(false);
+        expect(
+            mount(Message, { slots: { default: 'Text' } })
+                .find('[data-slot=alert-description]')
+                .exists()
+        ).toBe(true);
     });
 });

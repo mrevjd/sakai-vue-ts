@@ -1,6 +1,7 @@
 <script setup lang="ts">
     import { useLayout } from '@/layout/composables/layout';
     import { computed } from 'vue';
+    import { Toast } from '@/components/toast';
     import AppFooter from './AppFooter.vue';
     import AppSidebar from './AppSidebar.vue';
     import AppTopbar from './AppTopbar.vue';
@@ -30,4 +31,6 @@
         </div>
         <div class="layout-mask animate-in fade-in" @click="hideMobileMenu" />
     </div>
+    <!-- Here rather than in App.vue, as in the original: only the admin pages toast, and leaving them clears it. -->
+    <Toast />
 </template>
