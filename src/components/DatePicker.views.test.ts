@@ -152,15 +152,15 @@ describe('DatePicker month and year views (B70)', () => {
     });
 
     it('returns to the day grid when the overlay closes', async () => {
-        const wrapper = mountDatePicker({ modelValue: chosen });
-        await openOverlay(wrapper);
+        mountDatePicker({ modelValue: chosen });
+        await openOverlay();
         await click(slot('date-picker-select-month'));
         expect(all('date-picker-month')).toHaveLength(12);
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         await wait(20);
         await nextTick();
         expect(overlay()).toBeNull();
-        await openOverlay(wrapper);
+        await openOverlay();
         expect(document.querySelector('[data-slot=date-picker-month]')).toBeNull();
         expect(text(slot('date-picker-select-month'))).toBe('November');
     });

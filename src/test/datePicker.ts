@@ -30,8 +30,9 @@ export function overlay(): HTMLElement | null {
 }
 
 // Focus opens the overlay (showOnFocus); the click covers a field that kept focus after the overlay closed.
-export async function openOverlay(wrapper: VueWrapper): Promise<void> {
-    const field = wrapper.get<HTMLInputElement>('[data-slot=date-picker-input]').element;
+// Looked up in the document, not a wrapper, because the picker may itself sit in another teleported overlay.
+export async function openOverlay(): Promise<void> {
+    const field = slot('date-picker-input');
     field.focus();
     await nextTick();
     field.click();

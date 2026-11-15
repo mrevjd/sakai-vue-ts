@@ -262,14 +262,14 @@ describe('DatePicker field (B69)', () => {
 
     it('emits today from the button bar and null from clear, closing each time', async () => {
         const wrapper = mountDatePicker({ modelValue: new Date(2020, 4, 6), showButtonBar: true });
-        await openOverlay(wrapper);
+        await openOverlay();
         slot('date-picker-today').click();
         await nextTick();
         expect(ymd(lastEmitted(wrapper))).toEqual([2026, 11, 14]);
         // Today is a pick, so the overlay hides 150 ms later (PrimeVue onDateSelect).
         await wait(200);
         expect(overlay()).toBeNull();
-        await openOverlay(wrapper);
+        await openOverlay();
         slot('date-picker-clear').click();
         await nextTick();
         expect(lastEmitted(wrapper)).toBeNull();

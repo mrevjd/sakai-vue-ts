@@ -59,7 +59,7 @@ describe('DatePicker day grid', () => {
 
     it('keeps the value on a re-click and still closes the overlay after 150 ms (B73)', async () => {
         const wrapper = mountDatePicker({ modelValue: new Date(2026, 10, 14) });
-        await openOverlay(wrapper);
+        await openOverlay();
         day('2026-11-14').click();
         await nextTick();
         expect((lastEmitted(wrapper) as Date).getTime()).toBe(new Date(2026, 10, 14).getTime());
@@ -69,8 +69,8 @@ describe('DatePicker day grid', () => {
     });
 
     it('closes the overlay 150 ms after a pick, not at once (PrimeVue onDateSelect)', async () => {
-        const wrapper = mountDatePicker();
-        await openOverlay(wrapper);
+        mountDatePicker();
+        await openOverlay();
         day('2026-11-20').click();
         await wait(60);
         await nextTick();
