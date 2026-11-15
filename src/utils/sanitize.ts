@@ -13,6 +13,8 @@ const QUILL_STYLE_PROPERTIES = new Set(['color', 'background-color']);
 // A colour keyword, a hex colour or an rgb()/rgba() of plain numbers: nothing that can carry url(), var() or
 // expression().
 const SAFE_COLOUR = /^(#[0-9a-f]{3,8}|[a-z]+|rgba?\(\s*[\d.]+%?\s*(,\s*[\d.]+%?\s*){2,3}\))$/i;
+// Quill's code-block languages ('plain', 'javascript', 'cpp', 'csharp' and so on).
+const QUILL_LANGUAGE = /^[a-z0-9+#-]+$/i;
 
 function keptClasses(value: string): string {
     return value
@@ -39,20 +41,30 @@ function keptStyle(value: string): string {
 
 // A private instance, so the hook does not reach any other DOMPurify user in the bundle.
 const purifier = DOMPurify(window);
-purifier.addHook('uponSanitizeAttribute', (_node, data) => {
+purifier.addHook('uponSanitizeAttribute', (node, data) => {
+    // Quill's code block names its language here. It is the one data attribute kept, on <pre> only and with a plain
+    // language name; forceKeepAttr is needed because ALLOW_DATA_ATTR stays false for every other data-*.
+    if (data.attrName === 'data-language') {
+        if (node.nodeName === 'PRE' && QUILL_LANGUAGE.test(data.attrValue)) data.forceKeepAttr = true;
+        else data.keepAttr = false;
+        return;
+    }
     if (data.attrName !== 'class' && data.attrName !== 'style') return;
     const kept = data.attrName === 'class' ? keptClasses(data.attrValue) : keptStyle(data.attrValue);
     if (kept) data.attrValue = kept;
     else data.keepAttr = false;
 });
 
-// Tooltip markup (v-tooltip with escape false) is written by the developer and PrimeVue renders it raw, so it
-// keeps its classes and ordinary styles: DOMPurify's default profile on an instance without the editor's hook,
-// which still removes scripts, event handlers, iframes and javascript: URLs.
+// For developer-authored tooltip markup only (v-tooltip with escape false), never user content: it keeps classes and
+// any style, so user HTML through it could still lay an overlay across the page. PrimeVue renders this markup raw;
+// here it is DOMPurify's default profile on an instance without the editor's hook, which removes scripts, event
+// handlers, iframes and javascript: URLs, and additionally forbids the elements that restyle the whole page
+// (<style>) or collect and submit data (forms and their controls), none of which tooltip text needs.
+const TOOLTIP_FORBIDDEN_TAGS = ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'optgroup', 'datalist', 'output', 'fieldset', 'legend', 'label'];
 const tooltipPurifier = DOMPurify(window);
 
 export function sanitizeTooltipHtml(dirty: string): string {
-    return tooltipPurifier.sanitize(dirty);
+    return tooltipPurifier.sanitize(dirty, { FORBID_TAGS: TOOLTIP_FORBIDDEN_TAGS });
 }
 
 // For editor output and any other user-supplied HTML: the strict Quill profile.

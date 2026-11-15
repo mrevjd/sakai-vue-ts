@@ -15,7 +15,7 @@ import { sanitizeTooltipHtml } from '@/utils/sanitize';
 export interface TooltipOptions {
     value?: string;
     disabled?: boolean;
-    /** False renders the value as HTML, passed through sanitizeTooltipHtml first (scripts, handlers and javascript: URLs removed; classes and styles kept). */
+    /** False renders the value as HTML through sanitizeTooltipHtml (scripts, handlers, javascript: URLs, style elements and form controls removed; classes and styles kept). For developer-authored markup only, never user content. */
     escape?: boolean;
     class?: string;
     fitContent?: boolean;
