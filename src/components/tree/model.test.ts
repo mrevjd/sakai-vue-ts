@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filterNodes, findNode, propagateDown, propagateUp, selectedKeys, toggleNodeSelection, type TreeNodeLike, type TreeSelectionKeys } from './model';
+import { ancestorKeysOfSelected, filterNodes, findNode, propagateDown, propagateUp, selectedKeys, toggleNodeSelection, type TreeNodeLike, type TreeSelectionKeys } from './model';
 
 const nodes: TreeNodeLike[] = [
     {
@@ -66,6 +66,13 @@ describe('tree model helpers', () => {
         expect(toggleNodeSelection('single', { '1': true }, events)).toEqual({ keys: {}, selected: false });
         expect(toggleNodeSelection('multiple', { '0': true }, events)).toEqual({ keys: { '0': true, '1': true }, selected: true });
         expect(toggleNodeSelection('multiple', { '0': true, '1': true }, events)).toEqual({ keys: { '0': true }, selected: false });
+    });
+
+    // PrimeVue's own walk also expands Work here (its path array is shared across siblings); only real ancestors count.
+    it('lists the ancestors of every selected node, in either record shape', () => {
+        expect(ancestorKeysOfSelected(nodes, { '0-1-0': true }, false)).toEqual(['0', '0-1']);
+        expect(ancestorKeysOfSelected(nodes, { '0-0-1': checked, '1-0': checked, '0-0': partial }, true)).toEqual(['0', '0-0', '1']);
+        expect(ancestorKeysOfSelected(nodes, { '1': true }, false)).toEqual([]);
     });
 
     describe('filterNodes (PrimeVue filteredValue)', () => {

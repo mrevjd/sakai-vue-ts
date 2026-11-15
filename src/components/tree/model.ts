@@ -126,6 +126,22 @@ export function toggleNodeSelection(mode: 'single' | 'multiple', keys: TreeSelec
     return { keys: next, selected: !selected };
 }
 
+/**
+ * The keys to expand so every selected node shows: TreeSelect's updateTreeState. PrimeVue builds each path in one
+ * array shared across siblings, so a node visited earlier in the walk (Work, for a selected Invoices.txt) is
+ * expanded too; that stray expansion is not copied, only the selected node's own ancestors are returned.
+ */
+export function ancestorKeysOfSelected(nodes: TreeNodeLike[], keys: TreeSelectionKeys, checkbox: boolean): string[] {
+    const isSelected = (node: TreeNodeLike): boolean => (checkbox ? isChecked(keys, node.key) : Boolean(keys[node.key]));
+    const result = new Set<string>();
+    const visit = (node: TreeNodeLike, path: string[]): void => {
+        if (isSelected(node)) for (const key of path) result.add(key);
+        for (const child of node.children ?? []) visit(child, [...path, node.key]);
+    };
+    for (const node of nodes) visit(node, []);
+    return [...result];
+}
+
 export interface TreeFilterOptions {
     /** PrimeVue's filterBy: comma-separated field paths, or a function of the node. */
     filterBy?: string | ((node: TreeNodeLike) => unknown);
