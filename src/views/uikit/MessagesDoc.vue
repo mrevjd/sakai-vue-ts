@@ -10,12 +10,8 @@
     const username = ref<string>('');
     const email = ref<string>('');
 
-    const dismissible = ref<{ severity: 'success' | 'info' | 'warn' | 'error'; content: string }[]>([
-        { severity: 'success', content: 'Dynamic Success Message' },
-        { severity: 'info', content: 'Dynamic Info Message' },
-        { severity: 'warn', content: 'Dynamic Warn Message' },
-        { severity: 'error', content: 'Dynamic Error Message' }
-    ]);
+    // Starts empty, as in the original: nothing on the page adds to it.
+    const message = ref<{ severity: 'success' | 'info' | 'warn' | 'error'; content: string }[]>([]);
 
     function showSuccess() {
         toast.add({ severity: 'success', summary: 'Success Message', detail: 'Message Detail', life: 3000 });
@@ -31,10 +27,6 @@
 
     function showError() {
         toast.add({ severity: 'error', summary: 'Error Message', detail: 'Message Detail', life: 3000 });
-    }
-
-    function dismiss(index: number): void {
-        dismissible.value.splice(index, 1);
     }
 </script>
 
@@ -73,9 +65,9 @@
                     <Message severity="contrast">Contrast Message</Message>
                 </div>
 
-                <div class="flex flex-col gap-4">
-                    <Message v-for="(msg, index) in dismissible" :key="msg.content" :severity="msg.severity" closable @close="dismiss(index)">{{ msg.content }}</Message>
-                </div>
+                <TransitionGroup tag="div">
+                    <Message v-for="msg of message" :key="msg.content" :severity="msg.severity">{{ msg.content }}</Message>
+                </TransitionGroup>
             </div>
         </div>
     </div>
