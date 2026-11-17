@@ -466,3 +466,19 @@ Recorded from the user after the Plan 4 parity audits. Each overrides the sectio
 4. 2026-11-14: "Basically I want the look and feel of the sakai template with all its colors, spacing, fonts,
    settings etc ported to use shadcn-vue." shadcn-vue and Tailwind are the implementation; the Sakai template's look
    and feel under each PrimeVue preset is the standard every page, component and setting is measured against.
+5. 2026-11-15, on how far API parity goes: the full PrimeVue public API of every ported component (props with
+   defaults, emits, slots and their payloads, exposed and service methods), whether or not a page uses it. Work that
+   no Plan 4b row names goes to Plan 4d, which runs after Plan 4b and before Plan 4c.
+6. 2026-11-17: "We are not to use any primevue." Scope chosen:
+   - Runtime only: no PrimeVue or PrimeFaces package, stylesheet, font or hosted file is loaded at runtime. Matching
+     PrimeVue's behaviour stays, and logic ported from its MIT source is credited in a `THIRD_PARTY_NOTICES.md`.
+     The preset tokens are generated once from `@primeuix/themes` 2.0.3 into committed data (item 2), so no
+     `@primeuix` package is a dependency.
+   - Demo images hot-linked from `primefaces.org` (products, gallery photos, avatars, the flag sprite) are replaced
+     by openly licensed images stored under `public/demo`.
+   - Icons: Lucide everywhere (`@lucide/vue`), replacing item 3's PrimeIcons decision (L113), with the closest
+     Lucide glyph per icon exported from `src/components/icons.ts`; the Icons page lists Lucide.
+   - Brand marks (Facebook, Google, Microsoft, GitHub, Discord), which Lucide does not ship: the official paths from
+     Simple Icons (CC0) as local SVG components in `src/components/icons.ts`, with no dependency.
+   - The sidebar group main calls "Prime Blocks" is renamed "Blocks" with a Lucide blocks icon; its pages and items
+     are unchanged.
