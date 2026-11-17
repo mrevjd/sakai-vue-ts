@@ -1,7 +1,11 @@
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import Message from './Message.vue';
 import { IconTimesCircle } from './icons';
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe('Message', () => {
     it('maps severity to the alert variant and renders the text', () => {
@@ -20,6 +24,46 @@ describe('Message', () => {
         await wrapper.get('[aria-label="Close"]').trigger('click');
         expect(wrapper.emitted('close')).toHaveLength(1);
         expect(wrapper.find('[data-slot=alert]').exists()).toBe(false);
+    });
+
+    // primevue/message close(event) emits the click event.
+    it('emits close with the click event', async () => {
+        const wrapper = mount(Message, { props: { closable: true }, slots: { default: 'Info' } });
+        await wrapper.get('[aria-label="Close"]').trigger('click');
+        expect(wrapper.emitted('close')![0]![0]).toBeInstanceOf(MouseEvent);
+    });
+
+    // primevue/message mounted(): with life set, a timer hides the message and emits life-end.
+    it('hides itself and emits life-end when its life ends', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const wrapper = mount(Message, { props: { life: 3000 }, slots: { default: 'Timed' } });
+        vi.advanceTimersByTime(2999);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('[data-slot=alert]').exists()).toBe(true);
+        vi.advanceTimersByTime(1);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('[data-slot=alert]').exists()).toBe(false);
+        expect(wrapper.emitted('life-end')).toEqual([[]]);
+        expect(wrapper.emitted('close')).toBeUndefined();
+    });
+
+    it('stays without life', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const wrapper = mount(Message, { slots: { default: 'Sticky' } });
+        vi.advanceTimersByTime(60_000);
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('[data-slot=alert]').exists()).toBe(true);
+        expect(wrapper.emitted('life-end')).toBeUndefined();
+    });
+
+    // PrimeVue leaves its timer running after unmount; this one is cleared, so no life-end follows an unmount.
+    it('clears its life timer on unmount', () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const wrapper = mount(Message, { props: { life: 3000 }, slots: { default: 'Timed' } });
+        wrapper.unmount();
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(5000);
+        expect(wrapper.emitted('life-end')).toBeUndefined();
     });
 
     // B87: primevue/message renders its icon span only when `icon` is set; there is no per-severity default.

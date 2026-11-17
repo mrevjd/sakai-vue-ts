@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import { computed, ref, type Component } from 'vue';
+    import { computed, onBeforeUnmount, onMounted, ref, type Component } from 'vue';
     import { Alert, AlertDescription, type AlertVariants } from '@/components/ui/alert';
     import { Button } from '@/components/ui/button';
     import { IconTimes } from '@/components/icons';
@@ -9,15 +9,38 @@
 
     const variants: Record<Severity, NonNullable<AlertVariants['variant']>> = { success: 'success', info: 'info', warn: 'warning', error: 'destructive', secondary: 'secondary', contrast: 'contrast' };
 
-    const props = withDefaults(defineProps<{ severity?: Severity; closable?: boolean; icon?: Component; class?: string }>(), { severity: 'info', closable: false, icon: undefined, class: undefined });
-    const emit = defineEmits<{ close: [] }>();
+    const props = withDefaults(defineProps<{ severity?: Severity; closable?: boolean; life?: number | null; icon?: Component; class?: string }>(), {
+        severity: 'info',
+        closable: false,
+        life: null,
+        icon: undefined,
+        class: undefined
+    });
+    const emit = defineEmits<{ close: [event: Event]; 'life-end': [] }>();
 
     const visible = ref(true);
     const variant = computed(() => variants[props.severity]);
+    let lifeTimer: ReturnType<typeof setTimeout> | null = null;
 
-    function close(): void {
+    // primevue/message hides itself and emits life-end when life runs out.
+    onMounted(() => {
+        if (props.life) {
+            lifeTimer = setTimeout(() => {
+                lifeTimer = null;
+                visible.value = false;
+                emit('life-end');
+            }, props.life);
+        }
+    });
+
+    // PrimeVue leaves its timer running past unmount, emitting from a gone component; this clears it.
+    onBeforeUnmount(() => {
+        if (lifeTimer) clearTimeout(lifeTimer);
+    });
+
+    function close(event: Event): void {
         visible.value = false;
-        emit('close');
+        emit('close', event);
     }
 </script>
 
