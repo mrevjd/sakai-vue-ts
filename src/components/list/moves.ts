@@ -1,66 +1,115 @@
 export type KeyOf<T> = (item: T) => string;
 
-function selectedIndexes<T>(items: T[], selected: string[], keyOf: KeyOf<T>): number[] {
-    const keys = new Set(selected);
-    return items.map((item, index) => (keys.has(keyOf(item)) ? index : -1)).filter((index) => index >= 0);
+// Every mover takes the selection in click order, the order PrimeVue's Listbox builds it in, and ports the loop of
+// primevue/orderlist and primevue/picklist: one item at a time, stopping at the first selected item that is already at
+// the edge. A selected key missing from the list is skipped (PrimeVue would splice index -1, the last item; the
+// components never hold such a key). The input array comes back whenever the order ends up unchanged, so the lists
+// emit no update for an unchanged model.
+
+function sameOrder<T>(before: T[], after: T[]): boolean {
+    return before.length === after.length && before.every((item, index) => item === after[index]);
 }
 
+function finish<T>(items: T[], next: T[]): T[] {
+    return sameOrder(items, next) ? items : next;
+}
+
+function indexOfKey<T>(items: T[], key: string, keyOf: KeyOf<T>): number {
+    return items.findIndex((item) => keyOf(item) === key);
+}
+
+function swap<T>(list: T[], a: number, b: number): void {
+    [list[a], list[b]] = [list[b]!, list[a]!];
+}
+
+// OrderList moveUp: each item in click order, its index looked up again after the previous swaps.
 export function moveUp<T>(items: T[], selected: string[], keyOf: KeyOf<T>): T[] {
     const next = [...items];
-    let moved = false;
-    // Selected items already stacked at the top cannot move, and they block the ones directly under them; anything past the block shifts up one slot.
-    let blocked = 0;
-    for (const index of selectedIndexes(items, selected, keyOf)) {
-        if (index > blocked) {
-            [next[index - 1], next[index]] = [next[index]!, next[index - 1]!];
-            moved = true;
-        } else {
-            blocked = index + 1;
-        }
+    for (const key of selected) {
+        const index = indexOfKey(next, key, keyOf);
+        if (index < 0) continue;
+        if (index === 0) break;
+        swap(next, index, index - 1);
     }
-    return moved ? next : items;
+    return finish(items, next);
 }
 
+// OrderList moveDown: reverse click order.
 export function moveDown<T>(items: T[], selected: string[], keyOf: KeyOf<T>): T[] {
     const next = [...items];
-    let moved = false;
-    let blocked = items.length - 1;
-    for (const index of selectedIndexes(items, selected, keyOf).reverse()) {
-        if (index < blocked) {
-            [next[index + 1], next[index]] = [next[index]!, next[index + 1]!];
-            moved = true;
-        } else {
-            blocked = index - 1;
-        }
+    for (const key of [...selected].reverse()) {
+        const index = indexOfKey(next, key, keyOf);
+        if (index < 0) continue;
+        if (index === next.length - 1) break;
+        swap(next, index, index + 1);
     }
-    return moved ? next : items;
+    return finish(items, next);
 }
 
-// The input array comes back whenever nothing would move, as in moveUp and moveDown, so the lists emit no
-// update for an unchanged model.
+// moveTop in both components: each item in click order goes to the front, so a block of several ends up reversed.
 export function moveTop<T>(items: T[], selected: string[], keyOf: KeyOf<T>): T[] {
-    const indexes = selectedIndexes(items, selected, keyOf);
-    // Indexes are ascending, so a selection already stacked at the top is exactly 0, 1, 2 ...
-    if (indexes.every((index, position) => index === position)) return items;
-    const picked = indexes.map((index) => items[index]!);
-    const rest = items.filter((_, index) => !indexes.includes(index));
-    return [...picked, ...rest];
+    const next = [...items];
+    for (const key of selected) {
+        const index = indexOfKey(next, key, keyOf);
+        if (index < 0) continue;
+        if (index === 0) break;
+        next.unshift(next.splice(index, 1)[0]!);
+    }
+    return finish(items, next);
 }
 
+// moveBottom in both components: reverse click order, each item pushed to the end.
 export function moveBottom<T>(items: T[], selected: string[], keyOf: KeyOf<T>): T[] {
-    const indexes = selectedIndexes(items, selected, keyOf);
-    const offset = items.length - indexes.length;
-    if (indexes.every((index, position) => index === offset + position)) return items;
-    const picked = indexes.map((index) => items[index]!);
-    const rest = items.filter((_, index) => !indexes.includes(index));
-    return [...rest, ...picked];
+    const next = [...items];
+    for (const key of [...selected].reverse()) {
+        const index = indexOfKey(next, key, keyOf);
+        if (index < 0) continue;
+        if (index === next.length - 1) break;
+        next.push(next.splice(index, 1)[0]!);
+    }
+    return finish(items, next);
 }
 
+function sortedIndexes<T>(items: T[], selected: string[], keyOf: KeyOf<T>, direction: 1 | -1): number[] {
+    return selected
+        .map((key) => indexOfKey(items, key, keyOf))
+        .filter((index) => index >= 0)
+        .sort((a, b) => (a - b) * direction);
+}
+
+// PickList moveUp: the indexes are taken once and sorted ascending, so the click order does not matter.
+export function moveUpSorted<T>(items: T[], selected: string[], keyOf: KeyOf<T>): T[] {
+    const next = [...items];
+    for (const index of sortedIndexes(items, selected, keyOf, 1)) {
+        if (index === 0) break;
+        swap(next, index, index - 1);
+    }
+    return finish(items, next);
+}
+
+// PickList moveDown: sorted descending.
+export function moveDownSorted<T>(items: T[], selected: string[], keyOf: KeyOf<T>): T[] {
+    const next = [...items];
+    for (const index of sortedIndexes(items, selected, keyOf, -1)) {
+        if (index === next.length - 1) break;
+        swap(next, index, index + 1);
+    }
+    return finish(items, next);
+}
+
+// PickList moveToTarget and moveToSource: the selection is appended in click order, skipping any item the other list
+// already holds.
 export function transfer<T>(from: T[], to: T[], selected: string[], keyOf: KeyOf<T>): { from: T[]; to: T[] } {
-    const keys = new Set(selected);
-    const moved = from.filter((item) => keys.has(keyOf(item)));
-    if (moved.length === 0) return { from, to };
-    return { from: from.filter((item) => !keys.has(keyOf(item))), to: [...to, ...moved] };
+    const nextFrom = [...from];
+    const nextTo = [...to];
+    for (const key of selected) {
+        if (indexOfKey(nextTo, key, keyOf) >= 0) continue;
+        const index = indexOfKey(nextFrom, key, keyOf);
+        if (index < 0) continue;
+        nextTo.push(nextFrom.splice(index, 1)[0]!);
+    }
+    if (nextFrom.length === from.length) return { from, to };
+    return { from: nextFrom, to: nextTo };
 }
 
 export function transferAll<T>(from: T[], to: T[]): { from: T[]; to: T[] } {
