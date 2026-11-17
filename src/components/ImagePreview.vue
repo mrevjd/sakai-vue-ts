@@ -15,7 +15,8 @@
             imageClass?: string;
             class?: string;
         }>(),
-        { alt: '', width: undefined, height: undefined, preview: true, imageClass: undefined, class: undefined }
+        // PrimeVue's Image is a plain image unless preview is set; MediaDoc, as main, does not set it.
+        { alt: '', width: undefined, height: undefined, preview: false, imageClass: undefined, class: undefined }
     );
 
     const open = ref(false);
