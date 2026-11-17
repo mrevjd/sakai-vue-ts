@@ -1,5 +1,6 @@
 export interface FileRule {
     accept?: string;
+    // Tested for truthiness, as in PrimeVue: unset or 0 means no limit.
     maxFileSize?: number;
 }
 
@@ -18,19 +19,18 @@ export function formatSize(bytes: number): string {
     return `${parseFloat((bytes / 1024 ** exponent).toFixed(3))} ${UNITS[exponent]}`;
 }
 
+// PrimeVue 4.5.5's isFileTypeValid: a rule with a `*` compares the part before the slash, any other rule
+// matches the exact MIME type (case-sensitive) or the file's last extension (case-insensitive).
+function typeClass(type: string): string {
+    return type.substring(0, type.indexOf('/'));
+}
+
 function matchesAccept(file: File, accept: string): boolean {
-    const rules = accept
+    const extension = `.${file.name.split('.').pop()}`.toLowerCase();
+    return accept
         .split(',')
-        .map((rule) => rule.trim().toLowerCase())
-        .filter(Boolean);
-    if (rules.length === 0) return true;
-    const type = file.type.toLowerCase();
-    const name = file.name.toLowerCase();
-    return rules.some((rule) => {
-        if (rule.startsWith('.')) return name.endsWith(rule);
-        if (rule.endsWith('/*')) return type.startsWith(rule.slice(0, -1));
-        return type === rule;
-    });
+        .map((rule) => rule.trim())
+        .some((rule) => (rule.includes('*') ? typeClass(file.type) === typeClass(rule) : file.type === rule || extension === rule.toLowerCase()));
 }
 
 export function validateFiles(files: File[], rule: FileRule): { accepted: File[]; rejected: RejectedFile[] } {
@@ -39,7 +39,7 @@ export function validateFiles(files: File[], rule: FileRule): { accepted: File[]
     for (const file of files) {
         if (rule.accept && !matchesAccept(file, rule.accept)) {
             rejected.push({ file, message: `${file.name}: Invalid file type, allowed file types: ${rule.accept}.` });
-        } else if (rule.maxFileSize !== undefined && file.size > rule.maxFileSize) {
+        } else if (rule.maxFileSize && file.size > rule.maxFileSize) {
             rejected.push({ file, message: `${file.name}: Invalid file size, file size should be smaller than ${formatSize(rule.maxFileSize)}.` });
         } else {
             accepted.push(file);

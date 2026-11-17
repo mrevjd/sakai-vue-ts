@@ -28,6 +28,22 @@ describe('validateFiles', () => {
         expect(result.rejected).toEqual([]);
     });
 
+    it('treats a maxFileSize of 0 as no limit, as PrimeVue does (B102)', () => {
+        const result = validateFiles([file('big.bin', 'application/octet-stream', 5000)], { maxFileSize: 0 });
+        expect(result.accepted).toHaveLength(1);
+        expect(result.rejected).toEqual([]);
+    });
+
+    it('matches accept with PrimeVue isFileTypeValid rules: type class for wildcards, exact type, last extension', () => {
+        const gz = file('a.tar.gz', 'application/gzip', 1);
+        expect(validateFiles([gz], { accept: '.gz' }).accepted).toHaveLength(1);
+        expect(validateFiles([gz], { accept: '.tar.gz' }).accepted).toHaveLength(0);
+        expect(validateFiles([file('a.PNG', 'image/png', 1)], { accept: '.png' }).accepted).toHaveLength(1);
+        expect(validateFiles([file('a.png', 'image/png', 1)], { accept: 'image/PNG' }).accepted).toHaveLength(0);
+        expect(validateFiles([file('a.svg', 'image/svg+xml', 1)], { accept: 'image/*' }).accepted).toHaveLength(1);
+        expect(validateFiles([file('a.txt', 'text/plain', 1)], { accept: ' text/* , image/*' }).accepted).toHaveLength(1);
+    });
+
     it('formats sizes the way PrimeVue did: base 1024, up to three decimals, trailing zeros dropped', () => {
         expect(formatSize(0)).toBe('0 B');
         expect(formatSize(1000)).toBe('1000 B');
