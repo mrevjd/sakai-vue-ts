@@ -10,8 +10,8 @@
     import type { Product } from '@/service/types';
 
     const products = ref<Product[] | null>(null);
-    const picklistProducts = ref<[Product[], Product[]]>([[], []]);
-    const orderlistProducts = ref<Product[]>([]);
+    const picklistProducts = ref<[Product[], Product[]] | null>(null);
+    const orderlistProducts = ref<Product[] | null>(null);
     const options = ref<('list' | 'grid')[]>(['list', 'grid']);
     const layout = ref<'list' | 'grid'>('list');
 
@@ -123,7 +123,7 @@
             <div class="lg:w-2/3">
                 <div class="card">
                     <div class="font-semibold text-xl mb-4">PickList</div>
-                    <PickList v-model="picklistProducts" data-key="id">
+                    <PickList v-model="picklistProducts" breakpoint="1400px" data-key="id">
                         <template #option="{ option }">
                             {{ option.name }}
                         </template>
@@ -134,7 +134,7 @@
             <div class="lg:w-1/3">
                 <div class="card">
                     <div class="font-semibold text-xl mb-4">OrderList</div>
-                    <OrderList v-model="orderlistProducts" data-key="id">
+                    <OrderList v-model="orderlistProducts" breakpoint="1400px" data-key="id">
                         <template #option="{ option }">
                             {{ option.name }}
                         </template>

@@ -1,82 +1,276 @@
-<script setup lang="ts" generic="T extends Record<string, unknown>">
-    import { computed, ref } from 'vue';
+<script setup lang="ts" generic="T">
+    import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue';
     import { cn } from '@/lib/utils';
+    import { useListboxSearch } from './useListboxSearch';
 
-    const props = defineProps<{
-        items: T[];
-        keyOf: (item: T) => string;
-        selected: string[];
-        label: string;
-        class?: string;
-    }>();
-    // The keyboard path sends the KeyboardEvent so its shift and ctrl modifiers reach the same selection rules a click uses.
-    const emit = defineEmits<{ itemClick: [event: MouseEvent | KeyboardEvent, key: string] }>();
+    // PrimeVue's Listbox in the `multiple` mode PickList and OrderList render it in: the list holds DOM focus and
+    // points at a focused option with aria-activedescendant, a plain click toggles (metaKeySelection false), and the
+    // selection is kept in click order. Selected options are tracked by key; the parents own the selection.
+    const props = withDefaults(
+        defineProps<{
+            items: T[] | null;
+            keyOf: (item: T) => string;
+            selected: string[];
+            label?: string;
+            scrollHeight?: string;
+            metaKeySelection?: boolean;
+            tabindex?: number;
+            class?: string;
+        }>(),
+        { label: undefined, scrollHeight: '14rem', metaKeySelection: false, tabindex: 0, class: undefined }
+    );
+    const emit = defineEmits<{ 'update:selected': [keys: string[]]; itemDblclick: [event: MouseEvent, key: string] }>();
 
+    const id = useId();
     const list = ref<HTMLUListElement | null>(null);
-    const keys = computed(() => props.items.map(props.keyOf));
+    const options = computed<T[]>(() => props.items ?? []);
+    const keys = computed(() => options.value.map(props.keyOf));
+    const selectedKeys = computed(() => new Set(props.selected));
+    const filled = computed(() => props.selected.length > 0);
 
-    // Roving tabindex: one option is in the tab order at a time. It falls back to the first option
-    // until something is focused, and again when the focused item is moved out of this list.
-    const focusedKey = ref<string | null>(null);
-    const activeKey = computed(() => (focusedKey.value !== null && keys.value.includes(focusedKey.value) ? focusedKey.value : (keys.value[0] ?? null)));
+    const focused = ref(false);
+    const focusedIndex = ref(-1);
+    let startRangeIndex = -1;
+    let optionTouched = false;
 
-    function focusOption(index: number): void {
-        const option = list.value?.querySelectorAll<HTMLElement>(':scope > [role=option]')[index];
-        if (!option) return;
-        focusedKey.value = keys.value[index] ?? null;
-        option.focus();
+    const optionId = (index: number) => `${id}_${index}`;
+    const isSelected = (index: number) => selectedKeys.value.has(keys.value[index]!);
+    // PrimeVue's isValidOption is isNotEmpty with no disabled or group options: the falsy values it rejects are these.
+    const isValid = (index: number) => {
+        const option = options.value[index];
+        return option !== null && option !== undefined && option !== '';
+    };
+    const isValidSelected = (index: number) => isValid(index) && isSelected(index);
+
+    function findIndex(predicate: (index: number) => boolean, from = 0, to = options.value.length): number {
+        for (let index = from; index < to; index++) if (predicate(index)) return index;
+        return -1;
     }
-
-    function onKeydown(event: KeyboardEvent): void {
-        // Keys from a control inside a consumer's option slot belong to that control, not to the listbox.
-        const target = event.target as HTMLElement | null;
-        if (target?.getAttribute('role') !== 'option' || target.parentElement !== list.value) return;
-        if (keys.value.length === 0 || activeKey.value === null) return;
-        const current = keys.value.indexOf(activeKey.value);
-        let next: number;
-        switch (event.key) {
-            case 'ArrowDown':
-                next = Math.min(current + 1, keys.value.length - 1);
-                break;
-            case 'ArrowUp':
-                next = Math.max(current - 1, 0);
-                break;
-            case 'Home':
-                next = 0;
-                break;
-            case 'End':
-                next = keys.value.length - 1;
-                break;
-            case ' ':
-            case 'Enter':
-                event.preventDefault();
-                emit('itemClick', event, activeKey.value);
-                return;
-            default:
-                return;
+    function findLastIndex(predicate: (index: number) => boolean, from = 0, to = options.value.length): number {
+        for (let index = to - 1; index >= from; index--) if (predicate(index)) return index;
+        return -1;
+    }
+    const findFirstOptionIndex = () => findIndex(isValid);
+    const findLastOptionIndex = () => findLastIndex(isValid);
+    function findNextOptionIndex(index: number): number {
+        const next = index < options.value.length - 1 ? findIndex(isValid, index + 1) : -1;
+        return next > -1 ? next : index;
+    }
+    function findPrevOptionIndex(index: number): number {
+        const prev = index > 0 ? findLastIndex(isValid, 0, index) : -1;
+        return prev > -1 ? prev : index;
+    }
+    const findFirstSelectedOptionIndex = () => (filled.value ? findIndex(isValidSelected) : -1);
+    const findLastSelectedOptionIndex = () => (filled.value ? findLastIndex(isValidSelected) : -1);
+    const findNextSelectedOptionIndex = (index: number) => (filled.value && index < options.value.length - 1 ? findIndex(isValidSelected, index + 1) : -1);
+    const findPrevSelectedOptionIndex = (index: number) => (filled.value && index > 0 ? findLastIndex(isValidSelected, 0, index) : -1);
+    function findNearestSelectedOptionIndex(index: number, firstCheckUp = false): number {
+        let matched = -1;
+        if (filled.value) {
+            if (firstCheckUp) {
+                matched = findPrevSelectedOptionIndex(index);
+                if (matched === -1) matched = findNextSelectedOptionIndex(index);
+            } else {
+                matched = findNextSelectedOptionIndex(index);
+                if (matched === -1) matched = findPrevSelectedOptionIndex(index);
+            }
         }
-        event.preventDefault();
-        focusOption(next);
-        // Shift with an arrow extends the selection through the range rule; Home and End only move focus.
-        if (event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) emit('itemClick', event, keys.value[next]!);
+        return matched > -1 ? matched : index;
     }
+    function findFirstFocusedOptionIndex(): number {
+        const selected = findFirstSelectedOptionIndex();
+        return selected < 0 ? findFirstOptionIndex() : selected;
+    }
+    function findLastFocusedOptionIndex(): number {
+        const selected = findLastSelectedOptionIndex();
+        return selected < 0 ? findLastOptionIndex() : selected;
+    }
+
+    function scrollInView(index = -1): void {
+        void nextTick(() => {
+            const target = index !== -1 ? index : focusedIndex.value;
+            if (target === -1) return;
+            const element = list.value?.querySelector(`li[id="${optionId(target)}"]`);
+            element?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+        });
+    }
+
+    function changeFocusedOptionIndex(index: number): void {
+        if (focusedIndex.value === index) return;
+        focusedIndex.value = index;
+        scrollInView();
+    }
+
+    const { searchOptions, resetSearch } = useListboxSearch({ options, isValid, focusedIndex, findFirstFocusedOptionIndex, changeFocusedOptionIndex });
+    onBeforeUnmount(resetSearch);
+
+    function onOptionSelect(event: MouseEvent | KeyboardEvent, index: number): void {
+        const key = keys.value[index]!;
+        const metaSelection = optionTouched ? false : props.metaKeySelection;
+        let value: string[];
+        if (metaSelection) {
+            const metaKey = event.metaKey || event.ctrlKey;
+            if (isSelected(index)) value = metaKey ? props.selected.filter((k) => k !== key) : [key];
+            else value = [...(metaKey ? props.selected : []), key];
+        } else {
+            value = isSelected(index) ? props.selected.filter((k) => k !== key) : [...props.selected, key];
+        }
+        emit('update:selected', value);
+        optionTouched = false;
+        focusedIndex.value = index;
+    }
+
+    function onOptionSelectRange(start = -1, end = -1): void {
+        if (start === -1) start = findNearestSelectedOptionIndex(end, true);
+        if (end === -1) end = findNearestSelectedOptionIndex(start);
+        if (start === -1 || end === -1) return;
+        const low = Math.min(start, end);
+        const high = Math.max(start, end);
+        const range: string[] = [];
+        for (let index = low; index <= high; index++) if (isValid(index)) range.push(keys.value[index]!);
+        emit('update:selected', range);
+    }
+
+    function onListFocus(): void {
+        focused.value = true;
+        focusedIndex.value = focusedIndex.value !== -1 ? focusedIndex.value : findFirstFocusedOptionIndex();
+        scrollInView(focusedIndex.value);
+    }
+
+    function onListBlur(): void {
+        focused.value = false;
+        focusedIndex.value = startRangeIndex = -1;
+        resetSearch();
+    }
+
+    function onEnterKey(event: KeyboardEvent): void {
+        if (focusedIndex.value === -1) return;
+        if (event.shiftKey) onOptionSelectRange(focusedIndex.value);
+        else onOptionSelect(event, focusedIndex.value);
+    }
+
+    // PrimeVue switches on `event.code` (so Ctrl+A is the physical A key), and reads `event.key` only for type-ahead.
+    function onListKeydown(event: KeyboardEvent): void {
+        // Keys from a control inside a consumer's option slot belong to that control, not to the list.
+        if (event.target !== list.value) return;
+        const metaKey = event.metaKey || event.ctrlKey;
+        switch (event.code) {
+            case 'ArrowDown': {
+                const index = focusedIndex.value !== -1 ? findNextOptionIndex(focusedIndex.value) : findFirstFocusedOptionIndex();
+                if (event.shiftKey) onOptionSelectRange(startRangeIndex, index);
+                changeFocusedOptionIndex(index);
+                event.preventDefault();
+                break;
+            }
+            case 'ArrowUp': {
+                const index = focusedIndex.value !== -1 ? findPrevOptionIndex(focusedIndex.value) : findLastFocusedOptionIndex();
+                if (event.shiftKey) onOptionSelectRange(index, startRangeIndex);
+                changeFocusedOptionIndex(index);
+                event.preventDefault();
+                break;
+            }
+            case 'Home': {
+                const index = findFirstOptionIndex();
+                if (event.shiftKey && metaKey) onOptionSelectRange(index, startRangeIndex);
+                changeFocusedOptionIndex(index);
+                event.preventDefault();
+                break;
+            }
+            case 'End': {
+                const index = findLastOptionIndex();
+                if (event.shiftKey && metaKey) onOptionSelectRange(startRangeIndex, index);
+                changeFocusedOptionIndex(index);
+                event.preventDefault();
+                break;
+            }
+            case 'PageDown':
+                scrollInView(options.value.length - 1);
+                event.preventDefault();
+                break;
+            case 'PageUp':
+                scrollInView(0);
+                event.preventDefault();
+                break;
+            case 'Enter':
+            case 'NumpadEnter':
+            case 'Space':
+                event.preventDefault();
+                onEnterKey(event);
+                break;
+            case 'Tab':
+                break;
+            case 'ShiftLeft':
+            case 'ShiftRight':
+                startRangeIndex = focusedIndex.value;
+                break;
+            default:
+                if (event.code === 'KeyA' && metaKey) {
+                    const all: string[] = [];
+                    options.value.forEach((_, index) => isValid(index) && all.push(keys.value[index]!));
+                    emit('update:selected', all);
+                    event.preventDefault();
+                    break;
+                }
+                if (!metaKey && event.key.length === 1 && /\S| /.test(event.key)) {
+                    searchOptions(event.key);
+                    event.preventDefault();
+                }
+        }
+    }
+
+    // PrimeVue's optionTouched: the click that follows a touch toggles even under metaKeySelection.
+    function onOptionTouchEnd(): void {
+        optionTouched = true;
+    }
+
+    function onOptionMouseMove(index: number): void {
+        // PrimeVue's focusOnHover (default true) only follows the pointer while the list has focus.
+        if (focused.value) changeFocusedOptionIndex(index);
+    }
+
+    const selectedMessage = computed(() => (filled.value ? `${props.selected.length} items selected` : 'No selected item'));
 </script>
 
 <template>
-    <ul ref="list" role="listbox" :aria-label="props.label" aria-multiselectable="true" :class="cn('flex min-h-48 flex-col gap-0.5 overflow-auto rounded-lg border border-border bg-card p-1', props.class)" data-slot="list-items" @keydown="onKeydown">
-        <li
-            v-for="(item, index) in props.items"
-            :key="props.keyOf(item)"
-            role="option"
-            :tabindex="props.keyOf(item) === activeKey ? 0 : -1"
-            :aria-selected="props.selected.includes(props.keyOf(item))"
-            :class="cn('cursor-pointer rounded-md px-3 py-2 text-sm select-none hover:bg-muted', props.selected.includes(props.keyOf(item)) && 'bg-accent text-accent-foreground')"
-            data-slot="list-item"
-            @focus="focusedKey = props.keyOf(item)"
-            @click="emit('itemClick', $event, props.keyOf(item))"
-        >
-            <slot name="option" :option="item" :index="index">{{ props.keyOf(item) }}</slot>
-        </li>
-        <li v-if="props.items.length === 0" class="px-3 py-2 text-sm text-muted-foreground">No items</li>
-    </ul>
+    <div :class="cn('flex flex-col rounded-lg border border-border bg-card', props.class)" data-slot="list-items">
+        <div v-if="$slots.header" class="px-3 pt-2" data-slot="list-header"><slot name="header" /></div>
+        <div class="overflow-auto" :style="{ maxHeight: props.scrollHeight }" data-slot="list-container">
+            <ul
+                :id="`${id}_list`"
+                ref="list"
+                role="listbox"
+                :tabindex="props.tabindex"
+                :aria-label="props.label"
+                aria-multiselectable="true"
+                :aria-activedescendant="focused && focusedIndex !== -1 ? optionId(focusedIndex) : undefined"
+                class="flex flex-col gap-0.5 p-1 outline-none"
+                @focus="onListFocus"
+                @blur="onListBlur"
+                @keydown="onListKeydown"
+            >
+                <li
+                    v-for="(item, index) in options"
+                    :id="optionId(index)"
+                    :key="`${props.keyOf(item)}_${index}`"
+                    role="option"
+                    :aria-selected="isSelected(index)"
+                    :aria-setsize="options.length"
+                    :aria-posinset="index + 1"
+                    :data-focused="focusedIndex === index || undefined"
+                    :class="cn('cursor-pointer rounded-md px-3 py-2 text-sm select-none hover:bg-muted data-[focused]:bg-muted', isSelected(index) && 'bg-accent text-accent-foreground data-[focused]:bg-accent')"
+                    data-slot="list-item"
+                    @click="onOptionSelect($event, index)"
+                    @mousedown="changeFocusedOptionIndex(index)"
+                    @mousemove="onOptionMouseMove(index)"
+                    @touchend="onOptionTouchEnd"
+                    @dblclick="emit('itemDblclick', $event, keys[index]!)"
+                >
+                    <slot name="option" :option="item" :index="index">{{ props.keyOf(item) }}</slot>
+                </li>
+                <li v-if="options.length === 0" role="option" class="px-3 py-2 text-sm text-muted-foreground" data-slot="list-empty">No available options</li>
+            </ul>
+        </div>
+        <span v-if="options.length === 0" role="status" aria-live="polite" class="sr-only">No available options</span>
+        <span role="status" aria-live="polite" class="sr-only">{{ selectedMessage }}</span>
+    </div>
 </template>
