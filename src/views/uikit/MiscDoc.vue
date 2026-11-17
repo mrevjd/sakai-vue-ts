@@ -96,12 +96,13 @@
             <div class="card">
                 <div class="font-semibold text-xl mb-4">Avatar</div>
                 <div class="font-semibold mb-4">Group</div>
+                <!-- aria-label is PrimeVue's route to the image's alt text, which the original left out. -->
                 <AvatarGroup>
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/amyelsner.png" size="large" shape="circle" />
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/asiyajavayant.png" size="large" shape="circle" />
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/onyamalimba.png" size="large" shape="circle" />
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/ionibowcher.png" size="large" shape="circle" />
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/xuxuefeng.png" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/amyelsner.png" aria-label="Amy Elsner" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/asiyajavayant.png" aria-label="Asiya Javayant" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/onyamalimba.png" aria-label="Onyama Limba" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/ionibowcher.png" aria-label="Ioni Bowcher" size="large" shape="circle" />
+                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/xuxuefeng.png" aria-label="Xuxue Feng" size="large" shape="circle" />
                     <Avatar label="+2" shape="circle" size="large" class="bg-purple-600 text-white" />
                 </AvatarGroup>
 

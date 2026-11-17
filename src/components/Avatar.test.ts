@@ -38,6 +38,12 @@ describe('Avatar', () => {
         ).toBeUndefined();
     });
 
+    // The pages write it kebab-case in templates; it must still reach the prop, not land as a bare attribute.
+    it('takes alt text from a kebab-case aria-label', () => {
+        const wrapper = mount(Avatar, { props: { image: src }, attrs: { 'aria-label': 'Amy Elsner' } });
+        expect(wrapper.get('img').attributes('alt')).toBe('Amy Elsner');
+    });
+
     // primevue/avatar render order: label, then the icon slot, then icon, then image.
     it('renders the label before an icon or an image', () => {
         const labelled = mount(Avatar, { props: { label: 'P', icon: IconUser, image: src } });
