@@ -30,7 +30,8 @@ describe('FileUpload', () => {
         expect((wrapper.emitted('select')![0]![0] as { files: File[] }).files.map((f) => f.name)).toEqual(['ok.png']);
         await wrapper.get('[data-slot=file-upload-upload]').trigger('click');
         expect((wrapper.emitted('uploader')![0]![0] as { files: File[] }).files.map((f) => f.name)).toEqual(['ok.png']);
-        expect(wrapper.findAll('[data-slot=file-upload-file]')).toHaveLength(0);
+        // PrimeVue's customUpload path leaves the list in place after uploader (B95).
+        expect(wrapper.findAll('[data-slot=file-upload-file]').map((row) => row.text())).toEqual([expect.stringContaining('ok.png')]);
     });
 
     it('removes a single file and clears all', async () => {
@@ -54,7 +55,7 @@ describe('FileUpload', () => {
         const wrapper = mount(FileUpload, { props: { mode: 'basic' } });
         expect(wrapper.find('[data-slot=file-upload-upload]').exists()).toBe(false);
         await choose(wrapper, [file('a.txt', 'text/plain', 1)]);
-        expect(wrapper.get('[data-slot=file-upload-basic-name]').text()).toBe('a.txt');
+        expect(wrapper.get('[data-slot=file-upload-file-label]').text()).toBe('a.txt');
         (wrapper.vm as unknown as Exposed).upload();
         expect(wrapper.emitted('uploader')).toHaveLength(1);
     });
