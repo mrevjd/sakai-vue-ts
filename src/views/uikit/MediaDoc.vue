@@ -1,10 +1,10 @@
 <script setup lang="ts">
     import { onMounted, ref } from 'vue';
+    import Carousel, { type CarouselResponsiveOption } from '@/components/Carousel.vue';
     import Galleria, { type GalleriaItem } from '@/components/Galleria.vue';
     import ImagePreview from '@/components/ImagePreview.vue';
     import { Badge, type BadgeVariants } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
-    import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
     import { IconHeart, IconShoppingCart } from '@/components/icons';
     import { PhotoService } from '@/service/PhotoService';
     import { ProductService } from '@/service/ProductService';
@@ -28,6 +28,23 @@
         {
             breakpoint: '560px',
             numVisible: 1
+        }
+    ]);
+    const carouselResponsiveOptions = ref<CarouselResponsiveOption[]>([
+        {
+            breakpoint: '1024px',
+            numVisible: 3,
+            numScroll: 3
+        },
+        {
+            breakpoint: '768px',
+            numVisible: 2,
+            numScroll: 2
+        },
+        {
+            breakpoint: '560px',
+            numVisible: 1,
+            numScroll: 1
         }
     ]);
 
@@ -56,32 +73,27 @@
 <template>
     <div class="card">
         <div class="font-semibold text-xl mb-4">Carousel</div>
-        <Carousel :opts="{ align: 'start' }" class="w-full">
-            <CarouselContent>
-                <CarouselItem v-for="product in products" :key="product.id" class="basis-full sm:basis-1/2 lg:basis-1/3">
-                    <div class="border border-border rounded-lg p-4">
-                        <div class="mb-4">
-                            <div class="relative mx-auto">
-                                <img :src="'https://primefaces.org/cdn/primevue/images/product/' + product.image" :alt="product.name" class="w-full rounded" />
-                                <div class="absolute left-1 top-1">
-                                    <Badge :variant="getSeverity(product.inventoryStatus)">{{ product.inventoryStatus }}</Badge>
-                                </div>
+        <Carousel :value="products" :num-visible="3" :num-scroll="3" :responsive-options="carouselResponsiveOptions">
+            <template #item="slotProps">
+                <div class="border border-border rounded-lg m-2 p-4">
+                    <div class="mb-4">
+                        <div class="relative mx-auto">
+                            <img :src="'https://primefaces.org/cdn/primevue/images/product/' + slotProps.data.image" :alt="slotProps.data.name" class="w-full rounded" />
+                            <div class="absolute left-1 top-1">
+                                <Badge :variant="getSeverity(slotProps.data.inventoryStatus)">{{ slotProps.data.inventoryStatus }}</Badge>
                             </div>
                         </div>
-                        <div class="mb-4 font-medium">{{ product.name }}</div>
-                        <div class="flex justify-between items-center">
-                            <div class="mt-0 font-semibold text-xl">${{ product.price }}</div>
-                            <span class="flex gap-2">
-                                <Button variant="outline" size="icon" aria-label="Add to favourites"><IconHeart /></Button>
-                                <Button size="icon" aria-label="Add to cart"><IconShoppingCart /></Button>
-                            </span>
-                        </div>
                     </div>
-                </CarouselItem>
-            </CarouselContent>
-            <!-- Pulled inside the carousel box, as Galleria does: the default -left-12 hangs past the card padding and scrolls a phone sideways. -->
-            <CarouselPrevious class="left-2" />
-            <CarouselNext class="right-2" />
+                    <div class="mb-4 font-medium">{{ slotProps.data.name }}</div>
+                    <div class="flex justify-between items-center">
+                        <div class="mt-0 font-semibold text-xl">${{ slotProps.data.price }}</div>
+                        <span class="flex gap-2">
+                            <Button variant="outline" size="icon" aria-label="Add to favourites"><IconHeart /></Button>
+                            <Button size="icon" aria-label="Add to cart"><IconShoppingCart /></Button>
+                        </span>
+                    </div>
+                </div>
+            </template>
         </Carousel>
     </div>
 
