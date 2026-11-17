@@ -1,23 +1,23 @@
 <script setup lang="ts">
-    import { useFullscreen, useIntervalFn, useWindowSize } from '@vueuse/core';
-    import { computed, ref, watch, type CSSProperties } from 'vue';
+    import { useFullscreen, useIntervalFn } from '@vueuse/core';
+    import { computed, ref, useId, watch, type CSSProperties } from 'vue';
+    import GalleriaThumbnails from '@/components/galleria/GalleriaThumbnails.vue';
+    import type { GalleriaItem, GalleriaResponsiveOption } from '@/components/galleria/types';
     import { Button } from '@/components/ui/button';
-    import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from '@/components/ui/carousel';
     import { IconAngleLeft, IconAngleRight, IconWindowMaximize, IconWindowMinimize } from '@/components/icons';
     import { cn } from '@/lib/utils';
 
-    export interface GalleriaItem {
-        itemImageSrc: string;
-        thumbnailImageSrc: string;
-        alt?: string;
-        title?: string;
-    }
+    export type { GalleriaItem, GalleriaResponsiveOption } from '@/components/galleria/types';
 
+    // PrimeVue's Galleria (4.5.5): the active item alone, optional item navigators, and a thumbnail strip.
     const props = withDefaults(
         defineProps<{
-            value: GalleriaItem[];
+            value?: GalleriaItem[] | null;
+            id?: string;
             numVisible?: number;
-            responsiveOptions?: { breakpoint: string; numVisible: number }[];
+            responsiveOptions?: GalleriaResponsiveOption[];
+            showItemNavigators?: boolean;
+            showThumbnailNavigators?: boolean;
             showThumbnails?: boolean;
             showIndicators?: boolean;
             circular?: boolean;
@@ -26,47 +26,69 @@
             fullScreen?: boolean;
             containerStyle?: string | CSSProperties;
             containerClass?: string;
+            ariaLabel?: string;
+            ariaRoledescription?: string;
         }>(),
-        { numVisible: 5, responsiveOptions: () => [], showThumbnails: true, showIndicators: false, circular: false, autoPlay: false, transitionInterval: 4000, fullScreen: false, containerStyle: undefined, containerClass: undefined }
+        {
+            value: null,
+            id: undefined,
+            numVisible: 3,
+            responsiveOptions: undefined,
+            showItemNavigators: false,
+            showThumbnailNavigators: true,
+            showThumbnails: true,
+            showIndicators: false,
+            circular: false,
+            autoPlay: false,
+            transitionInterval: 4000,
+            fullScreen: false,
+            containerStyle: undefined,
+            containerClass: undefined,
+            ariaLabel: undefined,
+            ariaRoledescription: undefined
+        }
     );
+
+    defineSlots<{
+        item?(props: { item: GalleriaItem; index: number }): unknown;
+        thumbnail?(props: { item: GalleriaItem; index: number }): unknown;
+        caption?(props: { item: GalleriaItem; index: number }): unknown;
+        header?(): unknown;
+        footer?(): unknown;
+    }>();
 
     const activeIndex = defineModel<number>('activeIndex', { default: 0 });
 
-    const root = ref<HTMLElement | null>(null);
-    const strip = ref<HTMLElement | null>(null);
-    // CarouselApi already includes undefined: the vendored type unwraps embla's Ref<Api | undefined>.
-    let api: CarouselApi;
+    const generatedId = useId();
+    const containerId = computed(() => props.id ?? generatedId);
+    const items = computed(() => props.value ?? []);
+    const activeItem = computed(() => items.value[activeIndex.value]);
 
-    function onInitApi(instance: CarouselApi): void {
-        if (!instance) return;
-        api = instance;
-        instance.on('select', () => {
-            activeIndex.value = instance.selectedScrollSnap();
-        });
-    }
+    const root = ref<HTMLElement | null>(null);
 
     function goTo(index: number): void {
-        // Set directly as well as through embla so the active state does not wait on a layout pass.
         activeIndex.value = index;
-        api?.scrollTo(index);
     }
 
-    watch(activeIndex, (index) => {
-        if (api && api.selectedScrollSnap() !== index) api.scrollTo(index);
-        strip.value?.children[index]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    });
+    // PrimeVue's GalleriaItem navigators: disabled at the ends unless circular.
+    const isNavBackwardDisabled = computed(() => !props.circular && activeIndex.value === 0);
+    const isNavForwardDisabled = computed(() => !props.circular && activeIndex.value === items.value.length - 1);
 
-    // PrimeVue's responsiveOptions are max-width breakpoints; the smallest one wider than the viewport wins.
-    const { width } = useWindowSize();
-    const visible = computed(() => {
-        const match = [...props.responsiveOptions].sort((a, b) => parseInt(a.breakpoint, 10) - parseInt(b.breakpoint, 10)).find((option) => width.value <= parseInt(option.breakpoint, 10));
-        return Math.max(1, match?.numVisible ?? props.numVisible);
-    });
+    function itemBackward(event: Event): void {
+        const previous = activeIndex.value !== 0 ? activeIndex.value - 1 : 0;
+        goTo(props.circular && activeIndex.value === 0 ? items.value.length - 1 : previous);
+        if (event.cancelable) event.preventDefault();
+    }
+
+    function itemForward(event: Event): void {
+        goTo(props.circular && items.value.length - 1 === activeIndex.value ? 0 : activeIndex.value + 1);
+        if (event.cancelable) event.preventDefault();
+    }
 
     const { pause, resume } = useIntervalFn(
         () => {
             const next = activeIndex.value + 1;
-            goTo(next >= props.value.length ? 0 : next);
+            goTo(next >= items.value.length ? 0 : next);
         },
         () => props.transitionInterval,
         { immediate: props.autoPlay }
@@ -80,53 +102,79 @@
 </script>
 
 <template>
-    <div ref="root" :class="cn('flex flex-col gap-3 bg-card', isFullscreen && 'justify-center p-4', props.containerClass)" :style="props.containerStyle" data-slot="galleria">
-        <div class="relative">
-            <Carousel :opts="{ loop: props.circular }" class="w-full" @init-api="onInitApi">
-                <CarouselContent>
-                    <CarouselItem v-for="(item, index) in props.value" :key="index" data-slot="galleria-item">
-                        <slot name="item" :item="item" :index="index"><img :src="item.itemImageSrc" :alt="item.alt ?? ''" class="w-full" /></slot>
-                    </CarouselItem>
-                </CarouselContent>
-                <CarouselPrevious class="left-2" />
-                <CarouselNext class="right-2" />
-            </Carousel>
-            <Button v-if="props.fullScreen" variant="secondary" size="icon-sm" class="absolute top-2 right-2" aria-label="Toggle fullscreen" @click="toggleFullscreen">
-                <IconWindowMinimize v-if="isFullscreen" class="size-4" />
-                <IconWindowMaximize v-else class="size-4" />
-            </Button>
-            <div v-if="$slots.caption" class="absolute inset-x-0 bottom-0 bg-black/50 p-3 text-white"><slot name="caption" :item="props.value[activeIndex]" :index="activeIndex" /></div>
-        </div>
-        <div v-if="props.showIndicators" class="flex justify-center gap-2" data-slot="galleria-indicators">
-            <button
-                v-for="(_, index) in props.value"
-                :key="index"
-                type="button"
-                :class="cn('size-2.5 rounded-full bg-muted transition-colors', index === activeIndex && 'bg-primary')"
-                :aria-label="`Go to item ${index + 1}`"
-                :data-active="index === activeIndex || undefined"
-                data-slot="galleria-indicator"
-                @click="goTo(index)"
-            />
-        </div>
-        <div v-if="props.showThumbnails" class="flex items-center gap-2">
-            <Button variant="ghost" size="icon-sm" aria-label="Previous thumbnails" @click="goTo(Math.max(0, activeIndex - 1))"><IconAngleLeft class="size-4" /></Button>
-            <div ref="strip" class="flex flex-1 gap-2 overflow-hidden" data-slot="galleria-thumbnails">
+    <div
+        v-if="items.length > 0"
+        :id="containerId"
+        ref="root"
+        role="region"
+        :class="cn('flex flex-col gap-3 bg-card', isFullscreen && 'justify-center p-4', props.containerClass)"
+        :style="props.containerStyle"
+        :aria-label="props.ariaLabel"
+        :aria-roledescription="props.ariaRoledescription"
+        data-slot="galleria"
+    >
+        <div v-if="$slots.header" data-slot="galleria-header"><slot name="header" /></div>
+        <div class="flex flex-col gap-3" :aria-live="props.autoPlay ? 'polite' : 'off'" data-slot="galleria-content">
+            <div class="relative flex" data-slot="galleria-items">
+                <!-- PrimeVue renders these icon-only buttons with no name; the locale's Previous and Next give them one. -->
                 <button
-                    v-for="(item, index) in props.value"
+                    v-if="props.showItemNavigators"
+                    type="button"
+                    class="absolute top-1/2 left-2 z-10 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white hover:bg-black/50 disabled:pointer-events-none disabled:opacity-50"
+                    :disabled="isNavBackwardDisabled"
+                    aria-label="Previous"
+                    data-slot="galleria-item-prev"
+                    @click="itemBackward"
+                >
+                    <IconAngleLeft class="size-5" />
+                </button>
+                <div :id="`${containerId}_item_${activeIndex}`" class="flex w-full items-center justify-center" role="group" :aria-label="String(activeIndex + 1)" aria-roledescription="Slide" data-slot="galleria-item">
+                    <template v-if="activeItem">
+                        <slot name="item" :item="activeItem" :index="activeIndex"><img :src="activeItem.itemImageSrc" :alt="activeItem.alt ?? ''" class="w-full" /></slot>
+                    </template>
+                </div>
+                <button
+                    v-if="props.showItemNavigators"
+                    type="button"
+                    class="absolute top-1/2 right-2 z-10 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/30 text-white hover:bg-black/50 disabled:pointer-events-none disabled:opacity-50"
+                    :disabled="isNavForwardDisabled"
+                    aria-label="Next"
+                    data-slot="galleria-item-next"
+                    @click="itemForward"
+                >
+                    <IconAngleRight class="size-5" />
+                </button>
+                <div v-if="$slots.caption && activeItem" class="absolute inset-x-0 bottom-0 bg-black/50 p-3 text-white" data-slot="galleria-caption"><slot name="caption" :item="activeItem" :index="activeIndex" /></div>
+                <Button v-if="props.fullScreen" variant="secondary" size="icon-sm" class="absolute top-2 right-2" aria-label="Toggle fullscreen" @click="toggleFullscreen">
+                    <IconWindowMinimize v-if="isFullscreen" class="size-4" />
+                    <IconWindowMaximize v-else class="size-4" />
+                </Button>
+            </div>
+            <div v-if="props.showIndicators" class="flex justify-center gap-2" data-slot="galleria-indicators">
+                <button
+                    v-for="(_, index) in items"
                     :key="index"
                     type="button"
-                    :style="{ flexBasis: `${100 / visible}%` }"
-                    :class="cn('shrink-0 grow-0 overflow-hidden rounded-md border-2 border-transparent opacity-70 transition-opacity hover:opacity-100', index === activeIndex && 'border-primary opacity-100')"
-                    :aria-label="`Show item ${index + 1}`"
+                    :class="cn('size-2.5 rounded-full bg-muted transition-colors', index === activeIndex && 'bg-primary')"
+                    :aria-label="`Go to item ${index + 1}`"
                     :data-active="index === activeIndex || undefined"
-                    data-slot="galleria-thumbnail"
+                    data-slot="galleria-indicator"
                     @click="goTo(index)"
-                >
-                    <slot name="thumbnail" :item="item" :index="index"><img :src="item.thumbnailImageSrc" :alt="item.alt ?? ''" class="w-full" /></slot>
-                </button>
+                />
             </div>
-            <Button variant="ghost" size="icon-sm" aria-label="Next thumbnails" @click="goTo(Math.min(props.value.length - 1, activeIndex + 1))"><IconAngleRight class="size-4" /></Button>
+            <GalleriaThumbnails
+                v-if="props.showThumbnails"
+                v-model:active-index="activeIndex"
+                :value="items"
+                :num-visible="props.numVisible"
+                :responsive-options="props.responsiveOptions"
+                :circular="props.circular"
+                :show-thumbnail-navigators="props.showThumbnailNavigators"
+                :container-id="containerId"
+            >
+                <template v-if="$slots.thumbnail" #thumbnail="slotProps"><slot name="thumbnail" v-bind="slotProps" /></template>
+            </GalleriaThumbnails>
         </div>
+        <div v-if="$slots.footer" data-slot="galleria-footer"><slot name="footer" /></div>
     </div>
 </template>
