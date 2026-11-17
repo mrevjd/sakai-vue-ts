@@ -1,6 +1,8 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
+import { pressSpaceOnFocusedButton } from '@/test/keys';
 import { tracked, unmountTracked } from '@/test/tracked';
+import { IconApple } from './icons';
 import Chip from './Chip.vue';
 
 afterEach(() => {
@@ -70,5 +72,36 @@ describe('Chip', () => {
         const wrapper = tracked(mount(Chip, { props: { label: 'Action' } }));
         expect(wrapper.get('[data-slot=chip]').attributes('aria-label')).toBe('Action');
         expect(wrapper.find('[data-slot=chip-remove]').exists()).toBe(false);
+    });
+
+    // A native button clicks itself on Space; PrimeVue's svg icon has no Space handling, so this is the button's own.
+    it('hides itself on Space from the remove control, through the button click, once', async () => {
+        const wrapper = removable();
+        await pressSpaceOnFocusedButton(focusRemove());
+        expect(wrapper.find('[data-slot=chip]').exists()).toBe(false);
+        expect(wrapper.emitted('remove')).toHaveLength(1);
+        expect(wrapper.emitted('remove')![0]![0]).toBeInstanceOf(MouseEvent);
+    });
+
+    // primevue/chip: the label is a div, drawn when label is not null.
+    it('draws the label in a div, and none without a label', () => {
+        const label = tracked(mount(Chip, { props: { label: 'Action' } })).get('[data-slot=chip-label]');
+        expect(label.element.tagName).toBe('DIV');
+        expect(label.text()).toBe('Action');
+        expect(
+            tracked(mount(Chip, { props: { icon: IconApple } }))
+                .find('[data-slot=chip-label]')
+                .exists()
+        ).toBe(false);
+    });
+
+    // primevue/chip: the default slot's fallback is the image, icon and label together, so slot content replaces all three.
+    it('lets the default slot replace the image, icon and label, keeping the remove control', () => {
+        const wrapper = tracked(mount(Chip, { props: { label: 'Amy', image: 'amy.png', icon: IconApple, removable: true }, slots: { default: '<b data-test="own">Own</b>' } }));
+        expect(wrapper.find('[data-test=own]').exists()).toBe(true);
+        expect(wrapper.find('img').exists()).toBe(false);
+        expect(wrapper.find('[data-slot=chip-label]').exists()).toBe(false);
+        expect(wrapper.find('[data-slot=chip] > svg').exists()).toBe(false);
+        expect(wrapper.find('[data-slot=chip-remove]').exists()).toBe(true);
     });
 });
