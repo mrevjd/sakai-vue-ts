@@ -75,15 +75,34 @@
         messages.value = [];
     }
 
+    let clearTimer: ReturnType<typeof setTimeout> | null = null;
+
+    function cancelClear(): void {
+        if (clearTimer) {
+            clearTimeout(clearTimer);
+            clearTimer = null;
+        }
+    }
+
     // Each entering message lifts the container above whatever opened since, as PrimeVue's ZIndex.set on enter does.
+    // PrimeVue pushes a new stack entry each time and later clears only the last, so a burst leaves entries behind
+    // and every later overlay opens higher; here the previous entry goes first, so the toast holds one at a time. A
+    // pending clear from the last leave is cancelled too, or it would strip the z-index from the message now showing.
     function onEnter(): void {
-        if (props.autoZIndex) ZIndex.set('modal', container.value, props.baseZIndex || MODAL_Z_INDEX);
+        if (!props.autoZIndex || !container.value) return;
+        cancelClear();
+        if (container.value.style.zIndex) ZIndex.clear(container.value);
+        ZIndex.set('modal', container.value, props.baseZIndex || MODAL_Z_INDEX);
     }
 
     function onLeave(): void {
         if (container.value && props.autoZIndex && messages.value.length === 0) {
             const el = container.value;
-            setTimeout(() => ZIndex.clear(el), 200);
+            cancelClear();
+            clearTimer = setTimeout(() => {
+                clearTimer = null;
+                ZIndex.clear(el);
+            }, 200);
         }
     }
 
@@ -95,6 +114,7 @@
     });
 
     onBeforeUnmount(() => {
+        cancelClear();
         if (container.value && props.autoZIndex) ZIndex.clear(container.value);
         ToastEventBus.off('add', onAdd);
         ToastEventBus.off('remove', onRemove);
