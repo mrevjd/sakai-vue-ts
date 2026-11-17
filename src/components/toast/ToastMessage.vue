@@ -117,6 +117,7 @@
                 <button
                     type="button"
                     aria-label="Close"
+                    autofocus
                     data-slot="toast-close"
                     class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-black/5 focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:hover:bg-white/10"
                     @click="onCloseClick"

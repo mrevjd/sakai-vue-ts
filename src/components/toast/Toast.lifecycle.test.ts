@@ -85,6 +85,16 @@ describe('Toast z-index', () => {
     });
 });
 
+// primevue/toast ToastMessage renders its close button with autofocus; the browser decides whether it takes focus.
+describe('Toast close button', () => {
+    it('carries autofocus as PrimeVue renders it', async () => {
+        tracked(mount(Toast, { attachTo: document.body }));
+        useToast().add({ summary: 'Focus' });
+        await flush();
+        expect(document.querySelector('[data-slot=toast-close]')!.hasAttribute('autofocus')).toBe(true);
+    });
+});
+
 describe('Toast unmount', () => {
     it('emits nothing for a pending life once unmounted, and shows nothing added afterwards', async () => {
         const wrapper = tracked(mount(Toast, { attachTo: document.body, global }));
