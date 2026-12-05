@@ -494,3 +494,13 @@ Recorded from the user after the Plan 4 parity audits. Each overrides the sectio
      the PrimeIcons font that item 6 rules out.
    - `embla-carousel-vue` and the vendored `src/components/ui/carousel` are removed (the Carousel and Galleria are
      local ports).
+8. 2026-12-05, on the Plan 4d draft:
+   - PrimeVue's StyleClass, Ripple, FocusTrap, AnimateOnScroll and Badge directives are ported as local directives
+     with PrimeVue's options, and the shell and landing topbar return to `v-styleclass` as main wrote them.
+   - Items ruled out before item 5 come back: Dialog `baseZIndex` and `autoZIndex` (with every popup on the shared
+     ZIndex stack so stacking stays right), ConfirmationService with the `$confirm` global, and the ConfirmPopup
+     overlay event bus. SplitButton's `buttoncontent` slot stays out (PrimeVue declares it but never renders it).
+   - Ported components take PrimeVue's names (Rating, Password, Editor, Image, Chart, Menu, Menubar, MegaMenu,
+     ContextMenu, Breadcrumb, ConfirmPopup, ConfirmDialog, InputMask).
+   - The vendored `src/components/ui/tabs` and `src/components/ui/resizable`, unused since the local Tabs and Splitter
+     ports, are removed.
