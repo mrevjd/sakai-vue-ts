@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import CountryFlag from './CountryFlag.vue';
 
 describe('CountryFlag', () => {
-    // Spec 11.6: one locally served flag-icons SVG per code replaces the primefaces.org sprite and flags.css.
+    // Spec 11.6: one locally served flag-icons SVG per code replaces the PrimeFaces-hosted sprite and flags.css.
     it('renders the local flag file for the code', () => {
         const img = mount(CountryFlag, { props: { code: 'gb' } }).get('img');
         expect(img.attributes('src')).toBe('/demo/images/flag/gb.svg');
