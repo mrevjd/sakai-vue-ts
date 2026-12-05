@@ -3,9 +3,10 @@
     import { h, onMounted, ref, useTemplateRef } from 'vue';
     import { createColumns, DataTable } from '@/components/data-table';
     import Dialog from '@/components/Dialog.vue';
+    import PopoverPanel from '@/components/PopoverPanel.vue';
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
-    import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+    import { Popover, PopoverTrigger } from '@/components/ui/popover';
     import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
     import { IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp, IconCheck, IconExclamationTriangle, IconExternalLink, IconTimes, IconTrash } from '@/components/icons';
     import { useConfirm } from '@/composables/useConfirm';
@@ -116,9 +117,9 @@
                         <PopoverTrigger as-child>
                             <Button ref="popoverTrigger" type="button">Show</Button>
                         </PopoverTrigger>
-                        <PopoverContent class="w-[28rem] p-0">
+                        <PopoverPanel class="w-[28rem] p-0">
                             <DataTable v-model:selection="selectedProduct" :columns="columns" :data="products" row-key="id" selection-mode="single" paginator :page-size="5" @row-select="onProductSelect" />
-                        </PopoverContent>
+                        </PopoverPanel>
                     </Popover>
                 </div>
             </div>
