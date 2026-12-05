@@ -141,6 +141,9 @@
         cn(
             'bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-foreground/10 fixed z-50 flex max-w-[calc(100%-2rem)] w-full flex-col gap-4 rounded-xl p-4 text-sm ring-1 duration-100 outline-none sm:max-w-sm',
             placements[props.position] ?? placements.center,
+            // PrimeVue's .p-dialog max-height, so in a short window the content scrolls and the footer stays on screen.
+            // Before the passed class, which can replace it; a maximized dialog fills the screen instead.
+            !maximized.value && 'max-h-[90%]',
             attrs.class as HTMLAttributes['class'],
             // Important, as PrimeVue's maximized rules are, so they win over a position a drag left inline.
             maximized.value && 'top-0! left-0! right-auto! bottom-auto! translate-none! w-screen! h-screen! max-w-none! max-h-none! rounded-none!'
