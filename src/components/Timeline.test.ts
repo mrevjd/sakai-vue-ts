@@ -36,4 +36,22 @@ describe('Timeline', () => {
         const wrapper = mount(Timeline, { props: { value: events }, slots: { ...slots, marker: `<template #marker="{ item }"><b data-testid="marker">{{ item.status[0] }}</b></template>` } });
         expect(wrapper.findAll('[data-testid=marker]').map((m) => m.text())).toEqual(['O', 'P', 'S']);
     });
+
+    // PrimeVue renders the timeline as an ordered list of events, so assistive technology announces a list and its count.
+    it('renders an ordered list with one list item per event', () => {
+        const wrapper = mount(Timeline, { props: { value: events }, slots });
+        expect(wrapper.get('[data-slot=timeline]').element.tagName).toBe('OL');
+        expect(wrapper.findAll('[data-slot=timeline-event]').map((e) => e.element.tagName)).toEqual(['LI', 'LI', 'LI']);
+    });
+
+    // PrimeVue's text-align rules cover only left, right and vertical alternate, so horizontal labels keep the inherited
+    // start alignment under the marker, and both blocks take the horizontal 1rem 0 padding (an empty opposite included).
+    it.each(['top', 'bottom', 'alternate'] as const)('leaves horizontal %s labels start-aligned with 1rem block padding', (align) => {
+        const wrapper = mount(Timeline, { props: { value: events, layout: 'horizontal', align }, slots });
+        for (const block of [...wrapper.findAll('[data-slot=timeline-opposite]'), ...wrapper.findAll('[data-slot=timeline-content]')]) {
+            expect(block.classes()).not.toContain('text-center');
+            expect(block.classes()).toContain('py-4');
+            expect(block.classes().filter((c) => /^p[tb]-/.test(c))).toEqual([]);
+        }
+    });
 });
