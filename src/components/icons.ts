@@ -24,6 +24,7 @@ export {
     Ban as IconBan, // pi-ban
     Menu as IconBars, // pi-bars
     Bell as IconBell, // pi-bell
+    Blocks as IconBlocks, // the sidebar Blocks group, which main marked with pi-prime (spec 11.6)
     Book as IconBook, // pi-book
     Bookmark as IconBookmark, // pi-bookmark
     Briefcase as IconBriefcase, // pi-briefcase
@@ -81,7 +82,6 @@ export {
     Play as IconPlay, // pi-play
     Plus as IconPlus, // pi-plus
     Power as IconPowerOff, // pi-power-off
-    Hexagon as IconPrime, // pi-prime
     Printer as IconPrint, // pi-print
     MessageCircleQuestionMark as IconQuestion, // pi-question
     CircleHelp as IconQuestionCircle, // pi-question-circle

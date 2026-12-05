@@ -91,7 +91,7 @@ const routes: RouteRecordRaw[] = [
                 path: '/blocks/free',
                 name: 'blocks',
                 meta: {
-                    breadcrumb: ['Prime Blocks', 'Free Blocks']
+                    breadcrumb: ['Blocks', 'Free Blocks']
                 },
                 component: () => import('../views/utilities/Blocks.vue')
             },

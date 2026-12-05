@@ -3,6 +3,7 @@
     import {
         IconAlignLeft,
         IconBars,
+        IconBlocks,
         IconBook,
         IconBriefcase,
         IconCalendar,
@@ -24,7 +25,6 @@
         IconLock,
         IconMobile,
         IconPencil,
-        IconPrime,
         IconShareAlt,
         IconSignIn,
         IconTable,
@@ -67,8 +67,8 @@
             ]
         },
         {
-            label: 'Prime Blocks',
-            icon: IconPrime,
+            label: 'Blocks',
+            icon: IconBlocks,
             path: '/blocks',
             items: [
                 {
