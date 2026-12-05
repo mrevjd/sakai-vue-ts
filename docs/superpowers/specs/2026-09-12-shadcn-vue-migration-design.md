@@ -504,3 +504,6 @@ Recorded from the user after the Plan 4 parity audits. Each overrides the sectio
      ContextMenu, Breadcrumb, ConfirmPopup, ConfirmDialog, InputMask).
    - The vendored `src/components/ui/tabs` and `src/components/ui/resizable`, unused since the local Tabs and Splitter
      ports, are removed.
+9. 2026-12-05: "I'd rather all load from the repo." No runtime asset comes from an external host, PrimeTek's or
+   anyone else's: the Free Blocks images and the Lato font (Lato 2.0, SIL Open Font License 1.1) are served from the
+   repository too.
