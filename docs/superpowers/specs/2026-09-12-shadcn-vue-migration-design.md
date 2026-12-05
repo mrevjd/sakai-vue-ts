@@ -482,3 +482,15 @@ Recorded from the user after the Plan 4 parity audits. Each overrides the sectio
      Simple Icons (CC0) as local SVG components in `src/components/icons.ts`, with no dependency.
    - The sidebar group main calls "Prime Blocks" is renamed "Blocks" with a Lucide blocks icon; its pages and items
      are unchanged.
+7. 2026-12-05, on the shape of the full API (item 5):
+   - DataTable and TreeTable take PrimeVue's markup: `<DataTable :value :dataKey ...>` with `<Column>` children and
+     PrimeVue's props, emits and slots, as a facade over the TanStack engine; the pages move to it.
+   - The PrimeVue components that pages currently use as plain shadcn-vue components (Button, InputText, Tag, Badge,
+     Checkbox, RadioButton, ToggleSwitch, Skeleton, Select, Tabs, Accordion, Stepper, Card, Drawer, Splitter, Popover,
+     InputGroup, ButtonGroup) get local wrappers with PrimeVue's API, built on the shadcn-vue parts; the pages move to
+     them.
+   - Props and events take PrimeVue's names where the port renamed them (Paginator's `totalRecords`, `rows`, `first`
+     and `rowsPerPageOptions`, for example). Icon props keep taking a Lucide component, since class-string icons need
+     the PrimeIcons font that item 6 rules out.
+   - `embla-carousel-vue` and the vendored `src/components/ui/carousel` are removed (the Carousel and Galleria are
+     local ports).

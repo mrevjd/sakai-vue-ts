@@ -21,7 +21,6 @@
         "class-variance-authority": "0.7.1",
         "clsx": "2.1.1",
         "dompurify": "3.4.16",
-        "embla-carousel-vue": "8.6.0",
         "pinia": "^3.0.4",
         "quill": "^2.0.3",
         "reka-ui": "2.10.4",

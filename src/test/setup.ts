@@ -11,7 +11,7 @@ class ResizeObserverStub {
     }
 }
 
-// Embla (the vendored Carousel) constructs one in its slides-in-view plugin on init.
+// floating-ui's autoUpdate, which Reka UI's Popper runs for every positioned overlay, constructs one to watch the anchor move.
 class IntersectionObserverStub {
     readonly root = null;
     readonly rootMargin = '';
