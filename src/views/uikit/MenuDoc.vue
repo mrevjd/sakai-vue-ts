@@ -28,9 +28,9 @@
         IconUserPlus
     } from '@/components/icons';
     import { AppBreadcrumb, AppContextMenu, AppMegaMenu, AppMenubar, AppSteps, MenuList, PanelMenu, TieredMenu, type MegaMenuItem, type MenuModelItem } from '@/components/menu';
+    import { Tab, TabList, Tabs } from '@/components/tabs';
     import { Button } from '@/components/ui/button';
     import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
-    import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
     const nestedMenuitems = ref<MenuModelItem[]>([
         {
@@ -484,12 +484,12 @@
         <div class="md:w-1/2">
             <div class="card">
                 <div class="font-semibold text-xl mb-4">TabMenu</div>
-                <Tabs default-value="0">
-                    <TabsList>
-                        <TabsTrigger value="0">Header I</TabsTrigger>
-                        <TabsTrigger value="1">Header II</TabsTrigger>
-                        <TabsTrigger value="2">Header III</TabsTrigger>
-                    </TabsList>
+                <Tabs value="0">
+                    <TabList>
+                        <Tab value="0">Header I</Tab>
+                        <Tab value="1">Header II</Tab>
+                        <Tab value="2">Header III</Tab>
+                    </TabList>
                 </Tabs>
             </div>
         </div>
