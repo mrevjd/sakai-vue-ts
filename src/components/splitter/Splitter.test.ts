@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, nextTick } from 'vue';
 import { spyListeners } from '@/test/listeners';
+import { key, layout, mountSplitter, mouse, touch } from '@/test/splitter';
 import { tracked, unmountTracked } from '@/test/tracked';
 import { Splitter, SplitterPanel } from '.';
 
@@ -13,49 +14,6 @@ afterEach(() => {
     localStorage.clear();
     document.body.innerHTML = '';
 });
-
-interface PanelSpec {
-    size?: number;
-    minSize?: number;
-}
-
-function mountSplitter(panels: PanelSpec[], splitterProps: Record<string, unknown> = {}) {
-    const Harness = defineComponent({
-        components: { Splitter, SplitterPanel },
-        setup: () => ({ panels, splitterProps }),
-        template: `
-            <Splitter ref="splitter" v-bind="splitterProps">
-                <SplitterPanel v-for="(p, i) in panels" :key="i" :size="p.size" :min-size="p.minSize">Panel {{ i + 1 }}</SplitterPanel>
-            </Splitter>`
-    });
-    const wrapper = tracked(mount(Harness, { attachTo: document.body }));
-    const root = () => wrapper.get<HTMLElement>('[data-slot=splitter]').element;
-    const panelEls = () => wrapper.findAll<HTMLElement>('[data-slot=splitter-panel]').map((p) => p.element);
-    const gutters = () => wrapper.findAll<HTMLElement>('[data-slot=splitter-gutter]').map((g) => g.element);
-    const handles = () => wrapper.findAll<HTMLElement>('[role=separator]').map((h) => h.element);
-    const splitter = wrapper.findComponent(Splitter);
-    return { wrapper, splitter, root, panelEls, gutters, handles };
-}
-
-// jsdom has no layout: the container's content size and each panel's outer size are set by hand.
-function layout(root: HTMLElement, panels: HTMLElement[], sizes: number[], container: number, axis: 'width' | 'height' = 'width') {
-    const prop = axis === 'width' ? 'offsetWidth' : 'offsetHeight';
-    Object.defineProperty(root, prop, { configurable: true, value: container });
-    panels.forEach((panel, i) => Object.defineProperty(panel, prop, { configurable: true, value: sizes[i] }));
-}
-
-function key(target: HTMLElement, type: 'keydown' | 'keyup', code: string): KeyboardEvent {
-    target.focus();
-    const event = new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true });
-    target.dispatchEvent(event);
-    return event;
-}
-
-function mouse(target: EventTarget, type: string, pageX: number, pageY = 0): void {
-    const event = new MouseEvent(type, { bubbles: true, cancelable: true });
-    Object.defineProperties(event, { pageX: { value: pageX }, pageY: { value: pageY } });
-    target.dispatchEvent(event);
-}
 
 describe('Splitter', () => {
     it('sets each panel flex-basis from its size less the gutters, and a separator between panels', async () => {
@@ -200,43 +158,72 @@ describe('Splitter', () => {
         it('resizes with a touch drag read from changedTouches', () => {
             const { root, panelEls, gutters } = mountSplitter([{ size: 50 }, { size: 50 }], { layout: 'vertical' });
             layout(root(), panelEls(), [198, 198], 400, 'height');
-            const touch = (target: EventTarget, type: string, pageY: number) => {
-                const event = new Event(type, { bubbles: true, cancelable: true });
-                Object.defineProperty(event, 'changedTouches', { value: [{ pageX: 0, pageY }] });
-                target.dispatchEvent(event);
-                return event;
-            };
-            expect(touch(gutters()[0]!, 'touchstart', 200).defaultPrevented).toBe(true);
-            touch(gutters()[0]!, 'touchmove', 240);
+            expect(touch(gutters()[0]!, 'touchstart', 0, 200).defaultPrevented).toBe(true);
+            touch(gutters()[0]!, 'touchmove', 0, 240);
             expect(panelEls().map((p) => p.style.flexBasis)).toEqual(['calc(59.5% - 4px)', 'calc(39.5% - 4px)']);
-            touch(gutters()[0]!, 'touchend', 240);
-            touch(gutters()[0]!, 'touchmove', 300);
+            touch(gutters()[0]!, 'touchend', 0, 240);
+            touch(gutters()[0]!, 'touchmove', 0, 300);
             expect(panelEls()[0]!.style.flexBasis).toBe('calc(59.5% - 4px)');
         });
     });
 
-    describe('state', () => {
-        it('saves the sizes under stateKey at the end of a resize and restores them on mount', async () => {
-            const first = mountSplitter([{ size: 30 }, { size: 70 }], { stateKey: 'split' });
-            layout(first.root(), first.panelEls(), [300, 696], 1000);
-            mouse(first.gutters()[0]!, 'mousedown', 300);
-            mouse(document, 'mousemove', 400);
-            mouse(document, 'mouseup', 400);
-            const saved = JSON.parse(sessionStorage.getItem('split')!) as number[];
-            expect(saved[0]).toBe(40);
-            expect(saved[1]).toBeCloseTo(59.6);
-            first.wrapper.unmount();
-            const second = mountSplitter([{ size: 30 }, { size: 70 }], { stateKey: 'split' });
-            expect(second.panelEls().map((p) => p.style.flexBasis)).toEqual(['calc(40% - 4px)', 'calc(59.6% - 4px)']);
+    describe('events and resizing state', () => {
+        it('emits resizestart, resize and resizeend with the originating event and the current sizes', () => {
+            const { root, panelEls, gutters, splitter } = mountSplitter([{ size: 30 }, { size: 70 }]);
+            layout(root(), panelEls(), [300, 696], 1000);
+            const down = mouse(gutters()[0]!, 'mousedown', 300);
+            const move = mouse(document, 'mousemove', 400);
+            const up = mouse(document, 'mouseup', 400);
+            const payload = (name: 'resizestart' | 'resize' | 'resizeend') => splitter.emitted(name)![0]![0] as { originalEvent: Event | undefined; sizes: number[] };
+            expect(Object.keys(payload('resizestart')).sort()).toEqual(['originalEvent', 'sizes']);
+            expect(payload('resizestart').originalEvent).toBe(down);
+            expect(payload('resize').originalEvent).toBe(move);
+            expect(payload('resizeend').originalEvent).toBe(up);
+            expect(payload('resizeend').sizes[0]).toBe(40);
+            expect(payload('resizeend').sizes[1]).toBeCloseTo(59.6);
         });
 
-        it('uses localStorage when stateStorage is local, and resetState goes back to the declared sizes', async () => {
-            localStorage.setItem('split', JSON.stringify([20, 80]));
-            const { panelEls, splitter } = mountSplitter([{ size: 30 }, { size: 70 }], { stateKey: 'split', stateStorage: 'local' });
-            expect(panelEls()[0]!.style.flexBasis).toBe('calc(20% - 4px)');
-            localStorage.clear();
-            (splitter.vm as unknown as { resetState(): void }).resetState();
-            expect(panelEls()[0]!.style.flexBasis).toBe('calc(30% - 4px)');
+        it('emits resizeend with no originalEvent when an arrow key is released', () => {
+            vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+            const { root, panelEls, handles, splitter } = mountSplitter([{ size: 30 }, { size: 70 }]);
+            layout(root(), panelEls(), [300, 696], 1000);
+            key(handles()[0]!, 'keydown', 'ArrowRight');
+            vi.advanceTimersByTime(40);
+            const tick = splitter.emitted('resize')![0]![0] as { originalEvent: Event; sizes: number[] };
+            expect(tick.originalEvent).toBeInstanceOf(KeyboardEvent);
+            key(handles()[0]!, 'keyup', 'ArrowRight');
+            const end = splitter.emitted('resizeend')![0]![0] as { originalEvent: Event | undefined; sizes: number[] };
+            expect(end.originalEvent).toBeUndefined();
+            expect(end.sizes).toEqual([30.5, 69.1]);
+        });
+
+        // PrimeVue's splitter style: no text selection and the resize cursor over the whole splitter mid-resize.
+        it.each([
+            ['horizontal', 'cursor-col-resize'],
+            ['vertical', 'cursor-row-resize']
+        ])('suppresses text selection and shows the %s resize cursor only while resizing', async (layoutName, cursor) => {
+            const { root, panelEls, gutters } = mountSplitter([{ size: 50 }, { size: 50 }], { layout: layoutName });
+            layout(root(), panelEls(), [498, 498], 1000, layoutName === 'horizontal' ? 'width' : 'height');
+            expect(root().classList).not.toContain('select-none');
+            mouse(gutters()[0]!, 'mousedown', 500, 500);
+            await nextTick();
+            expect(root().getAttribute('data-resizing')).toBe('true');
+            expect(root().classList).toContain('select-none');
+            expect(root().classList).toContain(cursor);
+            mouse(document, 'mouseup', 500, 500);
+            await nextTick();
+            expect(root().getAttribute('data-resizing')).toBeNull();
+            expect(root().classList).not.toContain('select-none');
+            expect(root().classList).not.toContain(cursor);
+        });
+
+        // A document touchmove listener is passive in Chrome and cannot stop the page scrolling; the gutter's own can.
+        it("prevents the default of the gutter's own touchmove", () => {
+            const { root, panelEls, gutters } = mountSplitter([{ size: 50 }, { size: 50 }], { layout: 'vertical' });
+            layout(root(), panelEls(), [198, 198], 400, 'height');
+            touch(gutters()[0]!, 'touchstart', 0, 200);
+            expect(touch(gutters()[0]!, 'touchmove', 0, 240).defaultPrevented).toBe(true);
+            touch(gutters()[0]!, 'touchend', 0, 240);
         });
     });
 

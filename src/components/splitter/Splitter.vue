@@ -78,15 +78,39 @@
 
     const isStateful = () => props.stateKey != null;
 
+    // Storage can be blocked (a SecurityError on access) or full (a quota error on write), and a stored value can be
+    // corrupt or written for a different number of panels. PrimeVue lets each of these throw or lay out
+    // calc(undefined%); here a failed save is reported and the resize still ends, and a failed restore is reported and
+    // falls back to the declared sizes.
     function saveState(): void {
-        if (Array.isArray(panelSizes)) storage().setItem(props.stateKey!, JSON.stringify(panelSizes));
+        try {
+            storage().setItem(props.stateKey!, JSON.stringify(panelSizes));
+        } catch (error) {
+            console.warn(`Splitter: could not save the panel sizes under "${props.stateKey}".`, error);
+        }
+    }
+
+    function readState(): number[] | null {
+        const stored = storage().getItem(props.stateKey!);
+        if (!stored) return null;
+        const sizes: unknown = JSON.parse(stored);
+        if (!Array.isArray(sizes) || sizes.length !== panels.value.length || !sizes.every((s) => typeof s === 'number' && Number.isFinite(s))) {
+            throw new Error(`expected ${panels.value.length} numeric sizes, found ${stored}`);
+        }
+        return sizes as number[];
     }
 
     function restoreState(): boolean {
-        const stored = storage().getItem(props.stateKey!);
-        if (!stored) return false;
-        panelSizes = JSON.parse(stored) as number[];
-        panelElements().forEach((el, i) => (el.style.flexBasis = basis(panelSizes[i]!)));
+        let sizes: number[] | null;
+        try {
+            sizes = readState();
+        } catch (error) {
+            console.warn(`Splitter: ignoring the stored panel sizes under "${props.stateKey}".`, error);
+            return false;
+        }
+        if (!sizes) return false;
+        panelSizes = sizes;
+        panelElements().forEach((el, i) => (el.style.flexBasis = basis(sizes[i]!)));
         return true;
     }
 
@@ -183,12 +207,16 @@
         prevPanelIndex = -1;
     }
 
+    // The resizing state is dropped even if a resizeend listener throws, so the splitter never stays mid-resize.
     function onResizeEnd(event?: Event): void {
-        if (isStateful()) saveState();
-        emit('resizeend', { originalEvent: event, sizes: panelSizes });
-        resizingGutter.value = null;
-        resizing.value = false;
-        clear();
+        try {
+            if (isStateful()) saveState();
+            emit('resizeend', { originalEvent: event, sizes: panelSizes });
+        } finally {
+            resizingGutter.value = null;
+            resizing.value = false;
+            clear();
+        }
     }
 
     // Keyboard: nothing moves on the keydown itself; a 40ms interval steps until any keyup on the handle.
@@ -227,8 +255,11 @@
     }
 
     function onMouseUp(event: MouseEvent): void {
-        onResizeEnd(event);
-        unbindMouseListeners();
+        try {
+            onResizeEnd(event);
+        } finally {
+            unbindMouseListeners();
+        }
     }
 
     function unbindMouseListeners(): void {
@@ -251,8 +282,11 @@
     }
 
     function onTouchEnd(event: TouchEvent): void {
-        onResizeEnd(event);
-        unbindTouchListeners();
+        try {
+            onResizeEnd(event);
+        } finally {
+            unbindTouchListeners();
+        }
     }
 
     function unbindTouchListeners(): void {
@@ -264,6 +298,11 @@
         onResizeStart(event, event.currentTarget as HTMLElement, index, firstTouch(event));
         document.addEventListener('touchmove', onTouchMove);
         document.addEventListener('touchend', onTouchEnd);
+        event.preventDefault();
+    }
+
+    // Only the gutter's own listener can stop the page scrolling: Chrome makes document-level touchmove listeners passive.
+    function onGutterTouchMove(event: TouchEvent): void {
         event.preventDefault();
     }
 
@@ -293,7 +332,7 @@
 <template>
     <div
         ref="root"
-        :class="['flex flex-nowrap rounded-lg border border-border', !horizontal && 'flex-col', nested && 'min-h-0 min-w-0 grow border-0']"
+        :class="['flex flex-nowrap rounded-lg border border-border', !horizontal && 'flex-col', nested && 'min-h-0 min-w-0 grow border-0', resizing && ['select-none', horizontal ? 'cursor-col-resize' : 'cursor-row-resize']]"
         data-slot="splitter"
         :data-layout="props.layout"
         :data-nested="nested || undefined"
@@ -309,6 +348,7 @@
                 :data-resizing="resizingGutter === i || undefined"
                 @mousedown="onGutterMouseDown($event, i)"
                 @touchstart="onGutterTouchStart($event, i)"
+                @touchmove="onGutterTouchMove($event)"
                 @touchend="onGutterTouchEnd($event)"
             >
                 <div
