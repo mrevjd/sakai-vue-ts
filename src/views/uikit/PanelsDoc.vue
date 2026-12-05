@@ -7,6 +7,7 @@
     import Toolbar from '@/components/Toolbar.vue';
     import { IconCheck, IconHome, IconPlus, IconPrint, IconRefresh, IconSearch, IconTrash, IconUpload, IconUser, IconUserPlus } from '@/components/icons';
     import { MenuList, type MenuModelItem } from '@/components/menu';
+    import { Splitter, SplitterPanel } from '@/components/splitter';
     import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@/components/tabs';
     import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
     import { Button } from '@/components/ui/button';
@@ -14,7 +15,6 @@
     import { Input } from '@/components/ui/input';
     import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
     import { Label } from '@/components/ui/label';
-    import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 
     const items = ref<MenuModelItem[]>([
         {
@@ -209,25 +209,21 @@
 
         <div class="card">
             <div class="font-semibold text-xl mb-4">Splitter</div>
-            <ResizablePanelGroup direction="horizontal" class="mb-8 h-75 rounded-lg border border-border">
-                <ResizablePanel :default-size="30" :min-size="10">
+            <Splitter style="height: 300px" class="mb-8">
+                <SplitterPanel :size="30" :min-size="10">
                     <div class="flex h-full items-center justify-center">Panel 1</div>
-                </ResizablePanel>
-                <ResizableHandle with-handle />
-                <ResizablePanel :default-size="70">
-                    <!-- Reka requires a group's sizes to total 100; otherwise it logs a warning on every load, production
-                         included, and rescales them. 23 and 77 keep the intended 15:50 split without the warning. -->
-                    <ResizablePanelGroup direction="vertical">
-                        <ResizablePanel :default-size="23">
+                </SplitterPanel>
+                <SplitterPanel :size="70">
+                    <Splitter layout="vertical">
+                        <SplitterPanel :size="15">
                             <div class="flex h-full items-center justify-center">Panel 2</div>
-                        </ResizablePanel>
-                        <ResizableHandle />
-                        <ResizablePanel :default-size="77">
+                        </SplitterPanel>
+                        <SplitterPanel :size="50">
                             <div class="flex h-full items-center justify-center">Panel 3</div>
-                        </ResizablePanel>
-                    </ResizablePanelGroup>
-                </ResizablePanel>
-            </ResizablePanelGroup>
+                        </SplitterPanel>
+                    </Splitter>
+                </SplitterPanel>
+            </Splitter>
         </div>
     </div>
 </template>
