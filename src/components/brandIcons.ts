@@ -5,8 +5,9 @@ import { h, type FunctionalComponent, type VNode } from 'vue';
 
 function brandMark(children: () => VNode[]): FunctionalComponent {
     const mark: FunctionalComponent = (_props, { attrs }) => {
-        // Like Lucide: decorative unless labelled, in which case it reads as one image.
-        const labelled = attrs['aria-label'] != null || attrs['aria-labelledby'] != null || attrs.title != null;
+        // Like Lucide: decorative unless labelled, in which case it reads as one image. A title attribute is only a
+        // tooltip on an svg, not an accessible name, so it does not count.
+        const labelled = attrs['aria-label'] != null || attrs['aria-labelledby'] != null;
         return h('svg', { xmlns: 'http://www.w3.org/2000/svg', width: 24, height: 24, viewBox: '0 0 24 24', fill: 'currentColor', ...(labelled ? { role: 'img' } : { 'aria-hidden': 'true' }), ...attrs }, children());
     };
     // attrs is spread onto the svg above; letting Vue fall class through as well would write it twice.

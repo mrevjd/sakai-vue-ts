@@ -47,4 +47,17 @@ describe('brand marks', () => {
         expect(svg.attributes('aria-hidden')).toBeUndefined();
         expect(svg.attributes('role')).toBe('img');
     });
+
+    it('treats aria-labelledby as a label too', () => {
+        const svg = mount(IconDiscord, { props: { 'aria-labelledby': 'brand-name' } }).get('svg');
+        expect(svg.attributes('aria-hidden')).toBeUndefined();
+        expect(svg.attributes('role')).toBe('img');
+    });
+
+    // A title attribute on an svg is a tooltip, not an accessible name (that takes aria-label or a <title> child).
+    it('stays hidden from assistive tech when given only a title attribute', () => {
+        const svg = mount(IconGoogle, { props: { title: 'Google' } }).get('svg');
+        expect(svg.attributes('aria-hidden')).toBe('true');
+        expect(svg.attributes('role')).toBeUndefined();
+    });
 });
