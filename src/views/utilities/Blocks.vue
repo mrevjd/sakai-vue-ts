@@ -76,7 +76,7 @@
 
                     <div class="absolute lg:relative inset-0 lg:inset-auto flex-1">
                         <div class="absolute lg:hidden inset-0 bg-zinc-900/60 dark:bg-zinc-900/80 z-10" />
-                        <img src="https://fqjltiegiezfetthbags.supabase.co/storage/v1/render/image/public/block.images/blocks/hero/hero-1.png" alt="hero-1" class="h-full w-full object-cover xl:[clip-path:polygon(12%_0,100%_0%,100%_100%,0_100%)]" />
+                        <img src="/demo/images/blocks/hero-1.jpg" alt="hero-1" class="h-full w-full object-cover xl:[clip-path:polygon(12%_0,100%_0%,100%_100%,0_100%)]" />
                     </div>
                 </div>
             </div>
@@ -155,10 +155,7 @@
 
         <!-- Glassmorphism Card Block -->
         <BlockViewer header="Card" :code="blocksCode.glass" free>
-            <div
-                class="px-6 py-20 md:px-20 lg:px-80 flex items-center justify-center backdrop-blur-3xl bg-cover! bg-center! bg-no-repeat!"
-                style="background-image: url('https://fqjltiegiezfetthbags.supabase.co/storage/v1/object/public/block.images/blocks/signin/signin-glass.jpg')"
-            >
+            <div class="px-6 py-20 md:px-20 lg:px-80 flex items-center justify-center backdrop-blur-3xl bg-cover! bg-center! bg-no-repeat!" style="background-image: url('/demo/images/blocks/signin-glass.jpg')">
                 <div class="px-8 md:px-12 lg:px-20 py-12 flex flex-col items-center gap-12 w-full backdrop-blur-2xl rounded-2xl bg-white/10 border border-white/10 max-w-xl">
                     <div class="flex flex-col items-center gap-4 w-full">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-14 w-14" width="33" height="32" viewBox="0 0 33 32" fill="none">

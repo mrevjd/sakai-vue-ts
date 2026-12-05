@@ -78,3 +78,13 @@ once as a 200x200 PNG from the DiceBear 9.x HTTP API in the "Notionists" style, 
 `flags/4x3/` of [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 (MIT, see `THIRD_PARTY_NOTICES.md`). flag-icons
 has no flag for `an` (Netherlands Antilles) or `cs` (Serbia and Montenegro), former countries that `CountryService`
 lists but no page draws a flag for, so those two have no file.
+
+## Free Blocks (`blocks/`)
+
+Two images on the Free Blocks page, which main loaded from the PrimeBlocks image store; they keep main's pixel sizes.
+`landing-blocks.jpg` and `landing-blocks-dark.jpg` in the same folder come from main's own repository.
+
+| File               | Source                                                          | Author     | Licence                                                       | Changes                                                                                                                               |
+| ------------------ | --------------------------------------------------------------- | ---------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `hero-1.jpg`       | [StockSnap](https://stocksnap.io/photo/woman-coffee-94QZG1C8E5) | Bruce Mars | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Cropped to 716x630 (main's hero-1.png size).                                                                                          |
+| `signin-glass.jpg` | Drawn for this template                                         | n/a        | This repository's licence                                     | Blurred violet and blue light on a dark ground, made with ffmpeg at 2624x1244 (main's signin-glass.jpg size). No third-party artwork. |
