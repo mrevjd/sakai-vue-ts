@@ -65,7 +65,7 @@
         helper.display({
             id: 'image',
             header: 'Image',
-            cell: ({ row }) => h('img', { src: `https://primefaces.org/cdn/primevue/images/product/${row.original.image}`, alt: row.original.image, class: 'rounded', style: 'width: 64px' })
+            cell: ({ row }) => h('img', { src: `/demo/images/product/${row.original.image}`, alt: row.original.image, class: 'rounded', style: 'width: 64px' })
         }),
         // The original's formatCurrency returns nothing for any falsy price, so 0 shows a blank cell, not $0.00.
         helper.accessor('price', { header: 'Price', cell: (ctx) => (ctx.getValue() ? formatCurrency(ctx.getValue()) : ''), meta: minWidth('min-w-32') }),
@@ -198,7 +198,7 @@
         <!-- sm:max-w-none lets the original's 450px width apply above the phone breakpoint. -->
         <Dialog v-model:visible="productDialog" :style="{ width: '450px' }" class="sm:max-w-none" header="Product Details" :modal="true">
             <div class="flex flex-col gap-6">
-                <img v-if="product.image" :src="`https://primefaces.org/cdn/primevue/images/product/${product.image}`" :alt="product.image" class="m-auto block pb-4" />
+                <img v-if="product.image" :src="`/demo/images/product/${product.image}`" :alt="product.image" class="m-auto block pb-4" />
                 <div>
                     <Label for="name" class="mb-3 block font-bold">Name</Label>
                     <Input id="name" v-model.trim="product.name" required autofocus :aria-invalid="submitted && !product.name" />

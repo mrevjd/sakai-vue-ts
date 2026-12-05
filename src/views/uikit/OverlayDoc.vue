@@ -45,7 +45,7 @@
         helper.display({
             id: 'image',
             header: 'Image',
-            cell: ({ row }) => h('img', { src: `https://primefaces.org/cdn/primevue/images/product/${row.original.image}`, alt: row.original.image, class: 'shadow-sm', style: 'width: 64px' })
+            cell: ({ row }) => h('img', { src: `/demo/images/product/${row.original.image}`, alt: row.original.image, class: 'shadow-sm', style: 'width: 64px' })
         }),
         // The original prints the raw number after a dollar sign and a space, unlike Crud's formatted currency.
         helper.accessor('price', { header: 'Price', cell: (ctx) => `$ ${ctx.getValue() ?? ''}` })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
     import { computed, h, onBeforeMount, ref } from 'vue';
+    import CountryFlag from '@/components/CountryFlag.vue';
     import DatePicker from '@/components/DatePicker.vue';
     import MultiSelect from '@/components/MultiSelect.vue';
     import SelectClear from '@/components/SelectClear.vue';
@@ -137,10 +138,7 @@
     }
 
     function flagCell(country: Customer['country']) {
-        return h('div', { class: 'flex items-center gap-2' }, [
-            h('img', { alt: 'flag', src: 'https://primefaces.org/cdn/primevue/images/flag/flag_placeholder.png', class: `flag flag-${country.code}`, style: 'width: 24px' }),
-            h('span', country.name)
-        ]);
+        return h('div', { class: 'flex items-center gap-2' }, [h(CountryFlag, { code: country.code, style: 'width: 24px' }), h('span', country.name)]);
     }
 
     const customerHelper = createColumns<CustomerRow>();
@@ -159,7 +157,7 @@
                 header: 'Agent',
                 cell: ({ row }) =>
                     h('div', { class: 'flex items-center gap-2' }, [
-                        h('img', { alt: row.original.representative.name, src: `https://primefaces.org/cdn/primevue/images/avatar/${row.original.representative.image}`, style: 'width: 32px' }),
+                        h('img', { alt: row.original.representative.name, src: `/demo/images/avatar/${row.original.representative.image}`, style: 'width: 32px' }),
                         h('span', row.original.representative.name)
                     ]),
                 meta: { filter: { type: 'custom', matchModes: ['in'], showMatchModes: false }, class: 'min-w-56' }
@@ -216,7 +214,7 @@
             productHelper.display({
                 id: 'image',
                 header: 'Image',
-                cell: ({ row }) => h('img', { src: `https://primefaces.org/cdn/primevue/images/product/${row.original.image}`, alt: row.original.image, class: 'shadow-lg', width: 64 })
+                cell: ({ row }) => h('img', { src: `/demo/images/product/${row.original.image}`, alt: row.original.image, class: 'shadow-lg', width: 64 })
             }),
             productHelper.accessor('price', { header: 'Price', cell: (ctx) => formatCurrency(ctx.getValue()) }),
             productHelper.accessor('category', { header: 'Category' }),
@@ -289,7 +287,7 @@
                 <MultiSelect :model-value="asArray(value)" :options="representatives" option-label="name" option-value="name" placeholder="Any" @update:model-value="setValue">
                     <template #option="{ option }">
                         <div v-if="isRepresentative(option)" class="flex items-center gap-2">
-                            <img :alt="option.name" :src="`https://primefaces.org/cdn/primevue/images/avatar/${option.image}`" style="width: 32px" />
+                            <img :alt="option.name" :src="`/demo/images/avatar/${option.image}`" style="width: 32px" />
                             <span>{{ option.name }}</span>
                         </div>
                     </template>
@@ -370,7 +368,7 @@
         <DataTable :columns="groupColumns" :data="customers3" row-key="id" group-by="representative" :initial-sorting="[{ id: 'representative', desc: false }]" scroll-height="400px" class="[&_table]:min-w-200">
             <template #groupHeader="{ row, value }">
                 <div class="flex items-center gap-2">
-                    <img :alt="row.representative.name" :src="`https://primefaces.org/cdn/primevue/images/avatar/${row.representative.image}`" width="32" />
+                    <img :alt="row.representative.name" :src="`/demo/images/avatar/${row.representative.image}`" width="32" />
                     <span>{{ value }}</span>
                 </div>
             </template>

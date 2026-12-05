@@ -4,7 +4,7 @@ import { h } from 'vue';
 import Avatar from './Avatar.vue';
 import { IconUser } from './icons';
 
-const src = 'https://primefaces.org/cdn/primevue/images/avatar/amyelsner.png';
+const src = '/demo/images/avatar/amyelsner.png';
 
 describe('Avatar', () => {
     // B92: primevue/avatar renders the img element alone, from the first render, with no fallback content.

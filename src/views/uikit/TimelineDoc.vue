@@ -105,7 +105,7 @@
                                 <CardDescription>{{ slotProps.item.date }}</CardDescription>
                             </CardHeader>
                             <CardContent>
-                                <img v-if="slotProps.item.image" :src="`https://primefaces.org/cdn/primevue/images/product/${slotProps.item.image}`" :alt="slotProps.item.status" width="200" class="shadow-sm" />
+                                <img v-if="slotProps.item.image" :src="`/demo/images/product/${slotProps.item.image}`" :alt="slotProps.item.status" width="200" class="shadow-sm" />
                                 <p>
                                     Lorem ipsum dolor sit amet, consectetur adipisicing elit. Inventore sed consequuntur error repudiandae numquam deserunt quisquam repellat libero asperiores earum nam nobis, culpa ratione quam perferendis esse,
                                     cupiditate neque quas!

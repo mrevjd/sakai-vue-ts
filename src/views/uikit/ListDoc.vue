@@ -52,7 +52,7 @@
                         <div v-for="(item, index) in slotProps.items" :key="index">
                             <div class="flex flex-col sm:flex-row sm:items-center p-6 gap-4" :class="{ 'border-t border-border': index !== 0 }">
                                 <div class="md:w-40 relative">
-                                    <img class="block xl:block mx-auto rounded w-full" :src="`https://primefaces.org/cdn/primevue/images/product/${item.image}`" :alt="item.name" />
+                                    <img class="block xl:block mx-auto rounded w-full" :src="`/demo/images/product/${item.image}`" :alt="item.name" />
                                     <Badge :variant="statusVariant(item.inventoryStatus)" class="absolute left-1 top-1">{{ item.inventoryStatus }}</Badge>
                                 </div>
                                 <div class="flex flex-col md:flex-row justify-between md:items-center flex-1 gap-6">
@@ -87,7 +87,7 @@
                             <div class="p-6 border border-border bg-card rounded flex flex-col">
                                 <div class="bg-muted flex justify-center rounded p-4">
                                     <div class="relative mx-auto">
-                                        <img class="rounded w-full" :src="`https://primefaces.org/cdn/primevue/images/product/${item.image}`" :alt="item.name" style="max-width: 300px" />
+                                        <img class="rounded w-full" :src="`/demo/images/product/${item.image}`" :alt="item.name" style="max-width: 300px" />
                                         <Badge :variant="statusVariant(item.inventoryStatus)" class="absolute left-1 top-1">{{ item.inventoryStatus }}</Badge>
                                     </div>
                                 </div>

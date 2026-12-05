@@ -20,7 +20,7 @@
             id: 'image',
             header: 'Image',
             meta: width('w-[15%]'),
-            cell: ({ row }) => h('img', { src: `https://primefaces.org/cdn/primevue/images/product/${row.original.image}`, alt: row.original.image, width: 50, class: 'shadow' })
+            cell: ({ row }) => h('img', { src: `/demo/images/product/${row.original.image}`, alt: row.original.image, width: 50, class: 'shadow' })
         }),
         helper.accessor('name', { header: 'Name', meta: width('w-[35%]') }),
         helper.accessor('price', { header: 'Price', cell: (ctx) => formatCurrency(ctx.getValue()), meta: width('w-[35%]') }),

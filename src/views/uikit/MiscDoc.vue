@@ -98,11 +98,11 @@
                 <div class="font-semibold mb-4">Group</div>
                 <!-- aria-label is PrimeVue's route to the image's alt text, which the original left out. -->
                 <AvatarGroup>
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/amyelsner.png" aria-label="Amy Elsner" size="large" shape="circle" />
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/asiyajavayant.png" aria-label="Asiya Javayant" size="large" shape="circle" />
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/onyamalimba.png" aria-label="Onyama Limba" size="large" shape="circle" />
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/ionibowcher.png" aria-label="Ioni Bowcher" size="large" shape="circle" />
-                    <Avatar image="https://primefaces.org/cdn/primevue/images/avatar/xuxuefeng.png" aria-label="Xuxue Feng" size="large" shape="circle" />
+                    <Avatar image="/demo/images/avatar/amyelsner.png" aria-label="Amy Elsner" size="large" shape="circle" />
+                    <Avatar image="/demo/images/avatar/asiyajavayant.png" aria-label="Asiya Javayant" size="large" shape="circle" />
+                    <Avatar image="/demo/images/avatar/onyamalimba.png" aria-label="Onyama Limba" size="large" shape="circle" />
+                    <Avatar image="/demo/images/avatar/ionibowcher.png" aria-label="Ioni Bowcher" size="large" shape="circle" />
+                    <Avatar image="/demo/images/avatar/xuxuefeng.png" aria-label="Xuxue Feng" size="large" shape="circle" />
                     <Avatar label="+2" shape="circle" size="large" class="bg-purple-600 text-white" />
                 </AvatarGroup>
 
@@ -187,9 +187,9 @@
 
                 <div class="font-semibold my-4">Image</div>
                 <div class="flex items-center flex-col sm:flex-row">
-                    <Chip label="Amy Elsner" image="https://primefaces.org/cdn/primevue/images/avatar/amyelsner.png" class="mr-2 mb-2" />
-                    <Chip label="Asiya Javayant" image="https://primefaces.org/cdn/primevue/images/avatar/asiyajavayant.png" class="mr-2 mb-2" />
-                    <Chip label="Onyama Limba" image="https://primefaces.org/cdn/primevue/images/avatar/onyamalimba.png" class="mr-2 mb-2" />
+                    <Chip label="Amy Elsner" image="/demo/images/avatar/amyelsner.png" class="mr-2 mb-2" />
+                    <Chip label="Asiya Javayant" image="/demo/images/avatar/asiyajavayant.png" class="mr-2 mb-2" />
+                    <Chip label="Onyama Limba" image="/demo/images/avatar/onyamalimba.png" class="mr-2 mb-2" />
                 </div>
             </div>
 

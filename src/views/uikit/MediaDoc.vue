@@ -78,7 +78,7 @@
                 <div class="border border-border rounded-lg m-2 p-4">
                     <div class="mb-4">
                         <div class="relative mx-auto">
-                            <img :src="'https://primefaces.org/cdn/primevue/images/product/' + slotProps.data.image" :alt="slotProps.data.name" class="w-full rounded" />
+                            <img :src="'/demo/images/product/' + slotProps.data.image" :alt="slotProps.data.name" class="w-full rounded" />
                             <div class="absolute left-1 top-1">
                                 <Badge :variant="getSeverity(slotProps.data.inventoryStatus)">{{ slotProps.data.inventoryStatus }}</Badge>
                             </div>
@@ -99,7 +99,7 @@
 
     <div class="card">
         <div class="font-semibold text-xl mb-4">Image</div>
-        <ImagePreview src="https://primefaces.org/cdn/primevue/images/galleria/galleria10.jpg" alt="Image" width="250" />
+        <ImagePreview src="/demo/images/galleria/galleria10.jpg" alt="Image" width="250" />
     </div>
 
     <div class="card">

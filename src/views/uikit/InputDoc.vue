@@ -2,6 +2,7 @@
     import { onMounted, ref } from 'vue';
     import AutoComplete from '@/components/AutoComplete.vue';
     import ColorPicker from '@/components/ColorPicker.vue';
+    import CountryFlag from '@/components/CountryFlag.vue';
     import DatePicker from '@/components/DatePicker.vue';
     import FloatLabel from '@/components/FloatLabel.vue';
     import InputNumber from '@/components/InputNumber.vue';
@@ -235,14 +236,14 @@
                     <template #value="slotProps">
                         <span class="flex flex-wrap gap-2">
                             <span v-for="option of slotProps.value.filter(isCountry)" :key="option.code" class="inline-flex items-center py-1 px-2 bg-primary text-primary-foreground rounded-lg">
-                                <span :class="'mr-2 flag flag-' + option.code.toLowerCase()" style="width: 18px; height: 12px" />
+                                <CountryFlag :code="option.code" class="mr-2" style="width: 18px; height: 12px" />
                                 <span>{{ option.name }}</span>
                             </span>
                         </span>
                     </template>
                     <template #option="slotProps">
                         <div v-if="isCountry(slotProps.option)" class="flex items-center">
-                            <span :class="'mr-2 flag flag-' + slotProps.option.code.toLowerCase()" style="width: 18px; height: 12px" />
+                            <CountryFlag :code="slotProps.option.code" class="mr-2" style="width: 18px; height: 12px" />
                             <div>{{ slotProps.option.name }}</div>
                         </div>
                     </template>
