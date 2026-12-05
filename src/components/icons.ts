@@ -3,6 +3,9 @@
 import { Star } from '@lucide/vue';
 import { h, type FunctionalComponent } from 'vue';
 
+// pi-discord, pi-facebook, pi-github, pi-google and pi-microsoft: Simple Icons paths, since Lucide has no brand marks.
+export { IconDiscord, IconFacebook, IconGithub, IconGoogle, IconMicrosoft } from './brandIcons';
+
 export {
     AlignLeft as IconAlignLeft, // pi-align-left
     ChevronsDown as IconAngleDoubleDown, // pi-angle-double-down
@@ -40,7 +43,6 @@ export {
     Compass as IconCompass, // pi-compass
     Copy as IconCopy, // pi-copy
     Monitor as IconDesktop, // pi-desktop
-    MessageCircle as IconDiscord, // pi-discord (lucide ships no brand icons)
     DollarSign as IconDollar, // pi-dollar
     Download as IconDownload, // pi-download
     EllipsisVertical as IconEllipsisV, // pi-ellipsis-v
@@ -50,16 +52,13 @@ export {
     ExternalLink as IconExternalLink, // pi-external-link
     Eye as IconEye, // pi-eye
     EyeOff as IconEyeSlash, // pi-eye-slash
-    ThumbsUp as IconFacebook, // pi-facebook (lucide ships no brand icons)
     Smile as IconFaceSmile, // pi-face-smile
     File as IconFile, // pi-file
     // pi-filter-fill has no export of its own: IconFilter with fill-current is the filled funnel
     // (DataTableFilterMenu draws an active filter that way).
     Funnel as IconFilter, // pi-filter
     FunnelX as IconFilterSlash, // pi-filter-slash
-    ExternalLink as IconGithub, // pi-github (lucide ships no brand icons)
     Globe as IconGlobe, // pi-globe
-    Search as IconGoogle, // pi-google (lucide ships no brand icons)
     Heart as IconHeart, // pi-heart
     House as IconHome, // pi-home
     IdCard as IconIdCard, // pi-id-card
@@ -71,7 +70,6 @@ export {
     LockOpen as IconLockOpen, // pi-lock-open
     Map as IconMap, // pi-map
     MapPin as IconMapMarker, // pi-map-marker
-    LayoutGrid as IconMicrosoft, // pi-microsoft (lucide ships no brand icons)
     Minus as IconMinus, // pi-minus
     Smartphone as IconMobile, // pi-mobile
     Moon as IconMoon, // pi-moon
